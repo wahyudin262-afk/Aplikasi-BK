@@ -462,8 +462,8 @@
                                 <th class="p-3 border-b">Nama Siswa</th>
                                 <th class="p-3 border-b">Pelanggaran</th>
                                 <th class="p-3 border-b text-center">Poin</th>
-                                <th class="p-3 border-b">Keterangan</th>
-                                <th class="p-3 border-b text-center no-print">Aksi</th>
+                                <th class="p-3 border-b">Keterangan &amp; Status</th>
+                                <th class="p-3 border-b text-center no-print w-36">Aksi</th>
                             </tr>
                         </thead>
                         <tbody id="table-pelanggaran-body" class="text-sm divide-y"></tbody>
@@ -841,6 +841,72 @@
         </main>
     </div>
 
+
+
+    <!-- MODAL AKSI & ADMINISTRASI PELANGGARAN (TANPA PINDAH TAB) -->
+    <div id="modal-aksi-pelanggaran" class="fixed inset-0 bg-slate-950/65 z-50 hidden items-center justify-center p-4 overflow-y-auto no-print">
+        <div class="bg-white rounded-2xl max-w-xl w-full p-5 sm:p-6 space-y-4 shadow-2xl fade-in my-auto">
+            <div class="flex items-start justify-between border-b pb-3">
+                <div>
+                    <h3 class="text-lg font-bold text-indigo-950">⚡ Tindak Lanjut &amp; Administrasi Pelanggaran</h3>
+                    <p id="aksi-modal-subtitle" class="text-xs text-slate-500 mt-0.5">-</p>
+                </div>
+                <button type="button" onclick="closeAksiPelanggaranModal()" class="w-8 h-8 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold">✕</button>
+            </div>
+
+            <input type="hidden" id="aksi-pelanggaran-id">
+
+            <div class="bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs space-y-1">
+                <div><span class="font-bold text-slate-600">Pelanggaran:</span> <span id="aksi-pel-nama" class="text-rose-700 font-semibold">-</span> (<span id="aksi-pel-poin" class="font-bold">+0</span> poin)</div>
+                <div><span class="font-bold text-slate-600">Total Poin Siswa Saat Ini:</span> <span id="aksi-total-poin" class="font-black text-rose-700">0</span> poin &bull; <span id="aksi-sp-badge" class="px-2 py-0.5 rounded font-bold bg-slate-200 text-slate-700">-</span></div>
+            </div>
+
+            <!-- 1. Status Penanganan Bimbingan -->
+            <div class="space-y-2">
+                <label class="block text-xs font-bold text-slate-700 uppercase">1. Catat Status Bimbingan / Penanganan</label>
+                <select id="aksi-status-select" class="w-full border border-slate-300 p-2.5 rounded-xl text-sm bg-white focus:ring-2 focus:ring-indigo-500 focus:outline-none">
+                    <option value="Belum Ditangani">⏳ Belum Ditangani</option>
+                    <option value="Bimbingan Guru Kelas / Mapel">📘 Bimbingan Guru Kelas / Mapel</option>
+                    <option value="Bimbingan Wali Kelas">📗 Bimbingan Wali Kelas</option>
+                    <option value="Bimbingan Guru BK">🤝 Bimbingan Guru BK (Masuk Log Bimbingan)</option>
+                    <option value="Surat Pernyataan Siswa">📝 Surat Pernyataan Tidak Mengulangi</option>
+                    <option value="Surat Panggilan Orang Tua">📩 Surat Panggilan Orang Tua / Wali</option>
+                    <option value="Kunjungan Rumah (Home Visit)">🏠 Kunjungan Rumah (Home Visit)</option>
+                    <option value="Skorsing / Konferensi Kasus">⚖️ Skorsing / Konferensi Kasus</option>
+                    <option value="Dikembalikan ke Orang Tua / Dikeluarkan">🚫 Dikembalikan ke Orang Tua / Dikeluarkan</option>
+                    <option value="Selesai">✅ Selesai Ditangani</option>
+                </select>
+                <textarea id="aksi-catatan-input" rows="2" placeholder="Catatan tindakan / kesepakatan / tindak lanjut..." class="w-full border border-slate-300 p-2.5 rounded-xl text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-none"></textarea>
+                <button type="button" onclick="simpanAksiPelanggaran()" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white py-2.5 rounded-xl text-sm font-bold shadow">
+                    💾 Simpan Status Penanganan
+                </button>
+            </div>
+
+            <!-- 2. Cetak Cepat Segala Bentuk Administrasi Surat -->
+            <div class="border-t pt-3 space-y-2">
+                <label class="block text-xs font-bold text-slate-700 uppercase">2. Cetak Cepat Administrasi Surat (Otomatis Pakai KOP)</label>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <button type="button" onclick="aksiCetakSurat('pernyataan')" class="bg-blue-50 hover:bg-blue-100 text-blue-900 border border-blue-200 px-3 py-2 rounded-xl text-xs font-bold text-left">
+                        📝 Surat Pernyataan Siswa
+                    </button>
+                    <button type="button" onclick="aksiCetakSurat('panggilan')" class="bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 px-3 py-2 rounded-xl text-xs font-bold text-left">
+                        📩 Surat Panggilan Orang Tua
+                    </button>
+                    <button type="button" onclick="aksiCetakSurat('homevisit')" class="bg-emerald-50 hover:bg-emerald-100 text-emerald-900 border border-emerald-200 px-3 py-2 rounded-xl text-xs font-bold text-left">
+                        🏠 Surat Tugas Home Visit
+                    </button>
+                    <button type="button" onclick="aksiCetakSurat('dikeluarkan')" class="bg-rose-50 hover:bg-rose-100 text-rose-900 border border-rose-200 px-3 py-2 rounded-xl text-xs font-bold text-left">
+                        🚫 Surat Pengembalian / Dikeluarkan
+                    </button>
+                </div>
+            </div>
+
+            <div class="flex justify-between items-center pt-2 border-t">
+                <button type="button" onclick="hapusPelanggaranDariModal()" class="text-rose-600 hover:underline text-xs font-bold">🗑️ Hapus Catatan Ini</button>
+                <button type="button" onclick="closeAksiPelanggaranModal()" class="bg-slate-200 hover:bg-slate-300 text-slate-800 px-4 py-2 rounded-xl text-xs font-bold">Tutup</button>
+            </div>
+        </div>
+    </div>
 
     <!-- MODAL PANDUAN INSTALL UNTUK IPHONE / IPAD (iOS SAFARI) -->
     <div id="ios-install-modal" class="fixed inset-0 bg-black/60 z-50 hidden items-center justify-center p-4">

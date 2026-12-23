@@ -560,13 +560,160 @@ function resetDefaultTatib() {
 }
 
 // --- PELANGGARAN & POIN ---
+function getBadgeStatusPenanganan(status) {
+    if (!status || status === 'Belum Ditangani') return 'bg-slate-100 text-slate-600';
+    if (status.includes('Selesai')) return 'bg-emerald-100 text-emerald-800';
+    if (status.includes('Dikeluarkan') || status.includes('Skorsing')) return 'bg-red-100 text-red-800';
+    if (status.includes('Panggilan') || status.includes('Home Visit')) return 'bg-amber-100 text-amber-800';
+    if (status.includes('Pernyataan')) return 'bg-blue-100 text-blue-800';
+    return 'bg-indigo-100 text-indigo-800';
+}
+
 function renderPelanggaranTable() {
     const tBody = document.getElementById('table-pelanggaran-body');
     const list = appData.pelanggaran.filter(p => p.kelas === appData.activeKelas);
     tBody.innerHTML = list.length ? '' : `<tr><td colspan="7" class="p-4 text-center text-slate-400">Belum ada pelanggaran di kelas ini.</td></tr>`;
     list.forEach(p => {
-        tBody.innerHTML += `<tr class="hover:bg-slate-50"><td class="p-3 border-b text-xs">${p.tanggal}</td><td class="p-3 border-b font-bold text-xs">${p.kelas}</td><td class="p-3 border-b font-semibold">${p.siswaNama}</td><td class="p-3 border-b text-rose-900">${p.pelanggaranNama}</td><td class="p-3 border-b text-center font-bold text-rose-600">+${p.poin}</td><td class="p-3 border-b text-xs">${p.keterangan || '-'}</td><td class="p-3 border-b text-center no-print"><button onclick="deletePelanggaran('${p.id}')" class="text-rose-600 hover:underline font-bold text-xs">Hapus</button></td></tr>`;
+        const stLabel = p.statusPenanganan || 'Belum Ditangani';
+        const stClass = getBadgeStatusPenanganan(stLabel);
+        tBody.innerHTML += `
+            <tr class="hover:bg-slate-50">
+                <td class="p-3 border-b text-xs">${p.tanggal}</td>
+                <td class="p-3 border-b font-bold text-xs">${p.kelas}</td>
+                <td class="p-3 border-b font-semibold">${p.siswaNama}</td>
+                <td class="p-3 border-b text-rose-900">${p.pelanggaranNama}</td>
+                <td class="p-3 border-b text-center font-bold text-rose-600">+${p.poin}</td>
+                <td class="p-3 border-b text-xs space-y-1">
+                    <div>${p.keterangan || '-'}</div>
+                    <div><span class="inline-block px-2 py-0.5 rounded-full text-[10px] font-bold ${stClass}">${stLabel}</span></div>
+                    ${p.catatanPenanganan ? `<div class="text-[11px] text-slate-500 italic">${p.catatanPenanganan}</div>` : ''}
+                </td>
+                <td class="p-3 border-b text-center no-print space-y-1">
+                    <button type="button" onclick="openAksiPelanggaranModal('${p.id}')" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white px-2.5 py-1.5 rounded-lg text-xs font-bold shadow-sm">⚡ Aksi &amp; Surat</button>
+                    <button type="button" onclick="deletePelanggaran('${p.id}')" class="text-rose-600 hover:underline font-bold text-[11px]">Hapus</button>
+                </td>
+            </tr>`;
     });
+}
+
+function openAksiPelanggaranModal(id) {
+    const p = appData.pelanggaran.find(x => String(x.id) === String(id));
+    if (!p) return;
+    const totalPoin = getSiswaPoinTotal(p.siswaId);
+    const st = getStatusSanksi(totalPoin);
+
+    document.getElementById('aksi-pelanggaran-id').value = p.id;
+    document.getElementById('aksi-modal-subtitle').textContent = `${p.siswaNama} • Kelas ${p.kelas} • ${p.tanggal}`;
+    document.getElementById('aksi-pel-nama').textContent = p.pelanggaranNama;
+    document.getElementById('aksi-pel-poin').textContent = `+${p.poin}`;
+    document.getElementById('aksi-total-poin').textContent = totalPoin;
+
+    const spBadge = document.getElementById('aksi-sp-badge');
+    spBadge.textContent = st.label;
+    spBadge.className = `px-2 py-0.5 rounded text-[11px] font-bold ${st.color}`;
+
+    document.getElementById('aksi-status-select').value = p.statusPenanganan || 'Belum Ditangani';
+    document.getElementById('aksi-catatan-input').value = p.catatanPenanganan || '';
+
+    const modal = document.getElementById('modal-aksi-pelanggaran');
+    modal.classList.remove('hidden');
+    modal.classList.add('flex');
+}
+
+function closeAksiPelanggaranModal() {
+    const modal = document.getElementById('modal-aksi-pelanggaran');
+    if (modal) {
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+    }
+}
+
+function simpanAksiPelanggaran() {
+    const id = document.getElementById('aksi-pelanggaran-id').value;
+    const idx = appData.pelanggaran.findIndex(x => String(x.id) === String(id));
+    if (idx < 0) return;
+
+    const status = document.getElementById('aksi-status-select').value;
+    const catatan = document.getElementById('aksi-catatan-input').value.trim();
+
+    appData.pelanggaran[idx].statusPenanganan = status;
+    appData.pelanggaran[idx].catatanPenanganan = catatan;
+
+    // Jika memilih Bimbingan Guru BK, otomatis catat juga ke log Bimbingan Perorangan
+    if (status === 'Bimbingan Guru BK') {
+        const p = appData.pelanggaran[idx];
+        appData.bimbinganIndividu.unshift({
+            id: Date.now(),
+            tanggal: new Date().toISOString().split('T')[0],
+            siswa: `${p.siswaNama} (${p.kelas})`,
+            jenis: 'Konseling Individual (Pribadi)',
+            masalah: `Tindak lanjut pelanggaran: ${p.pelanggaranNama} (+${p.poin} poin)`,
+            perlakuan: catatan || 'Dilakukan bimbingan dan pembinaan oleh Guru BK.'
+        });
+    }
+
+    saveData();
+    closeAksiPelanggaranModal();
+    alert('Status penanganan berhasil disimpan!');
+}
+
+function hapusPelanggaranDariModal() {
+    const id = document.getElementById('aksi-pelanggaran-id').value;
+    if (confirm('Hapus catatan pelanggaran ini?')) {
+        appData.pelanggaran = appData.pelanggaran.filter(p => String(p.id) !== String(id));
+        saveData();
+        closeAksiPelanggaranModal();
+    }
+}
+
+function aksiCetakSurat(jenis) {
+    const id = document.getElementById('aksi-pelanggaran-id').value;
+    const p = appData.pelanggaran.find(x => String(x.id) === String(id));
+    if (!p) return;
+    const sObj = appData.siswa.find(s => String(s.id) === String(p.siswaId)) || {
+        id: p.siswaId, nama: p.siswaNama, kelas: p.kelas, nisn: '-'
+    };
+    const poin = getSiswaPoinTotal(sObj.id);
+    const st = getStatusSanksi(poin);
+    const tgl = new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
+
+    let judul = '';
+    let isi = '';
+    if (jenis === 'pernyataan') {
+        judul = 'SURAT PERNYATAAN TIDAK MENGULANGI PELANGGARAN';
+        isi = `<p>Saya yang bertanda tangan di bawah ini:</p>
+               <p style="margin-left:20px;">Nama : <b>${sObj.nama}</b><br>NISN : ${sObj.nisn || '-'}<br>Kelas : ${sObj.kelas}<br>Pelanggaran Terakhir : ${p.pelanggaranNama} (+${p.poin} poin)<br>Total Poin Pelanggaran : <b>${poin} poin</b></p>
+               <p>Dengan ini menyatakan dengan sesungguhnya bahwa saya menyesali perbuatan saya dan berjanji <b>tidak akan mengulangi pelanggaran tata tertib sekolah</b> di ${appData.profile.sekolah}. Apabila saya melanggar kembali, saya siap menerima sanksi tegas sesuai ketentuan sekolah.</p>`;
+    } else if (jenis === 'panggilan') {
+        judul = `SURAT PANGGILAN ORANG TUA / WALI (${st.sp})`;
+        isi = `<p>Kepada Yth.<br>Orang Tua / Wali dari peserta didik:<br><b>${sObj.nama}</b> (Kelas ${sObj.kelas})<br>Di Tempat</p>
+               <p>Dengan hormat, bersama surat ini kami mengundang Bapak/Ibu untuk hadir di sekolah guna melakukan konsultasi dan pembinaan terkait pelanggaran tata tertib (<b>${p.pelanggaranNama}</b>) yang membuat akumulasi poin mencapai <b>${poin} poin</b> (${st.label}).</p>`;
+    } else if (jenis === 'homevisit') {
+        judul = 'SURAT TUGAS KUNJUNGAN RUMAH (HOME VISIT)';
+        isi = `<p>Yang bertanda tangan di bawah ini Kepala ${appData.profile.sekolah} menugaskan Guru Bimbingan Konseling (<b>${appData.profile.guru}</b>) untuk melaksanakan kunjungan rumah (<i>Home Visit</i>) kepada orang tua/wali dari:</p>
+               <p style="margin-left:20px;">Nama Siswa : <b>${sObj.nama}</b><br>NISN : ${sObj.nisn || '-'}<br>Kelas : ${sObj.kelas}<br>Total Poin Pelanggaran : <b>${poin} poin</b></p>
+               <p>Demikian surat tugas ini dibuat untuk dilaksanakan dengan penuh tanggung jawab.</p>`;
+    } else {
+        judul = 'SURAT PENGEMBALIAN SISWA KE ORANG TUA / DIKELUARKAN';
+        isi = `<p>Berdasarkan hasil rapat dewan guru, Guru BK, dan keputusan Kepala ${appData.profile.sekolah}, dengan ini menyatakan bahwa peserta didik:</p>
+               <p style="margin-left:20px;">Nama : <b>${sObj.nama}</b><br>NISN : ${sObj.nisn || '-'}<br>Kelas : ${sObj.kelas}<br>Total Poin Pelanggaran : <b style="color:red">${poin} poin</b></p>
+               <p>Telah mencapai batas maksimal pelanggaran tata tertib sekolah. Oleh karena itu, terhitung mulai tanggal surat ini diterbitkan, peserta didik yang bersangkutan <b>dikembalikan pembinaannya sepenuhnya kepada Orang Tua / Wali (dikeluarkan dari sekolah)</b>.</p>`;
+    }
+
+    const win = window.open('', '', 'width=820,height=680');
+    win.document.write(`
+        <html><head><title>${judul} - ${sObj.nama}</title>
+        <style>body{font-family:'Times New Roman',serif;padding:36px 46px;line-height:1.6;font-size:12pt}.title{text-align:center;font-weight:bold;text-decoration:underline;margin:18px 0;font-size:13pt}.sig{width:100%;margin-top:45px}.sig td{text-align:center;width:50%;vertical-align:top}</style>
+        </head><body>
+        ${buildKopHeaderHtml()}
+        <div class="title">${judul}</div>
+        ${isi}
+        <table class="sig"><tr>
+            <td>Mengetahui,<br>Kepala Sekolah<br><br><br><br><u><b>${appData.profile.kepsek}</b></u><br>NIP. ${appData.profile.kepsekNip}</td>
+            <td>${appData.profile.kota}, ${tgl}<br>Guru Bimbingan Konseling<br><br><br><br><u><b>${appData.profile.guru}</b></u><br>NIP. ${appData.profile.nip}</td>
+        </tr></table></body></html>`);
+    win.document.close();
+    win.print();
 }
 
 function renderPoinTable() {
