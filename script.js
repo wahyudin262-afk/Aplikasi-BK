@@ -1295,3 +1295,131 @@ function closeIosInstallModal() {
         modal.classList.remove('flex');
     }
 }
+
+
+// =========================================================================
+// UI/UX INTERACTIONS (Mobile & Desktop Friendly)
+// Scroll Reveal, Sticky Shrink, Back to Top, Dropdown/Accordion,
+// Ripple Effect, Touch Ripple & Gyroscope Tilt
+// =========================================================================
+
+function toggleMobileDrawer() {
+    const drawer = document.getElementById('mobile-drawer');
+    const overlay = document.getElementById('mobile-drawer-overlay');
+    if (!drawer || !overlay) return;
+    const isClosed = drawer.classList.contains('-translate-x-full');
+    drawer.classList.toggle('-translate-x-full', !isClosed);
+    overlay.classList.toggle('opacity-0', !isClosed);
+    overlay.classList.toggle('pointer-events-none', !isClosed);
+}
+
+function toggleAccordion(btn) {
+    const item = btn.closest('.accordion-item');
+    if (item) item.classList.toggle('open');
+}
+
+function toggleDropdown(btn) {
+    const parent = btn.closest('.dropdown-parent');
+    if (!parent) return;
+    const isOpen = parent.classList.contains('open');
+    closeAllDropdowns();
+    if (!isOpen) parent.classList.add('open');
+}
+
+function closeAllDropdowns() {
+    document.querySelectorAll('.dropdown-parent.open').forEach(el => el.classList.remove('open'));
+}
+
+document.addEventListener('click', (e) => {
+    if (!e.target.closest('.dropdown-parent')) closeAllDropdowns();
+});
+
+function scrollToTop() {
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+window.addEventListener('scroll', () => {
+    const scrollY = window.scrollY;
+    const stickyHeader = document.getElementById('sticky-header-wrapper');
+    const backBtn = document.getElementById('btn-back-to-top');
+    const progress = document.getElementById('scroll-progress');
+
+    if (stickyHeader) stickyHeader.classList.toggle('scrolled', scrollY > 40);
+    if (backBtn) backBtn.classList.toggle('show', scrollY > 250);
+
+    const docHeight = document.documentElement.scrollHeight - window.innerHeight;
+    const percent = docHeight > 0 ? (scrollY / docHeight) * 100 : 0;
+    if (progress) progress.style.width = `${percent}%`;
+
+    document.querySelectorAll('.shimmer-card').forEach(card => {
+        card.style.setProperty('--scroll-glow', `${percent}%`);
+    });
+}, { passive: true });
+
+const revealObserver = new IntersectionObserver((entries) => {
+    entries.forEach(entry => {
+        if (entry.isIntersecting) {
+            entry.target.classList.add('revealed');
+        }
+    });
+}, { threshold: 0.08, rootMargin: '0px 0px -30px 0px' });
+
+function initScrollReveal() {
+    const targets = document.querySelectorAll('main .tab-content > *, main .bg-white');
+    targets.forEach(el => {
+        if (!el.classList.contains('reveal')) {
+            el.classList.add('reveal');
+            revealObserver.observe(el);
+        }
+    });
+}
+
+const originalSwitchTab = switchTab;
+switchTab = function(tabName) {
+    originalSwitchTab(tabName);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    setTimeout(() => {
+        const activeSec = document.getElementById(`tab-${tabName}`);
+        if (activeSec) {
+            activeSec.querySelectorAll('.reveal').forEach(el => el.classList.add('revealed'));
+        }
+        initScrollReveal();
+    }, 60);
+};
+
+document.addEventListener('pointerdown', (e) => {
+    const target = e.target.closest('button, a[download], label.cursor-pointer');
+    if (target) {
+        const rect = target.getBoundingClientRect();
+        const size = Math.max(rect.width, rect.height);
+        const ripple = document.createElement('span');
+        ripple.className = 'ripple-wave';
+        ripple.style.width = ripple.style.height = `${size}px`;
+        ripple.style.left = `${e.clientX - rect.left - size / 2}px`;
+        ripple.style.top = `${e.clientY - rect.top - size / 2}px`;
+        target.appendChild(ripple);
+        setTimeout(() => ripple.remove(), 550);
+    }
+
+    if (e.pointerType === 'touch') {
+        const dot = document.createElement('span');
+        dot.className = 'touch-ripple-dot';
+        dot.style.left = `${e.clientX}px`;
+        dot.style.top = `${e.clientY}px`;
+        document.body.appendChild(dot);
+        setTimeout(() => dot.remove(), 480);
+    }
+});
+
+if (window.DeviceOrientationEvent) {
+    window.addEventListener('deviceorientation', (e) => {
+        const rx = Math.max(-6, Math.min(6, (e.beta - 45) * 0.15));
+        const ry = Math.max(-6, Math.min(6, e.gamma * 0.15));
+        document.querySelectorAll('.tilt-card').forEach(card => {
+            card.style.setProperty('--rx', `${rx}deg`);
+            card.style.setProperty('--ry', `${ry}deg`);
+        });
+    }, { passive: true });
+}
+
+window.addEventListener('DOMContentLoaded', initScrollReveal);

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'bk-v2-tatib-v1';
+const CACHE_NAME = 'bk-v2-tatib-v2-ui';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',
