@@ -4,6 +4,9 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="theme-color" content="#312e81">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="BK Digital V2">
     <title>Perangkat BK V2 - Tata Tertib, Bimbingan &amp; Minat Bakat</title>
     <link rel="manifest" href="manifest.webmanifest">
     <script src="https://cdn.tailwindcss.com"></script>
@@ -74,6 +77,11 @@
                 </button>
                 <p id="auth-error-reg" class="text-xs text-rose-600 font-semibold text-center hidden"></p>
             </form>
+            <div class="pt-2 border-t border-slate-100 text-center">
+                <button type="button" id="btn-install-login" onclick="triggerInstallApp()" class="hidden w-full bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 py-2 rounded-xl font-bold text-xs transition flex items-center justify-center gap-2">
+                    📲 Install Aplikasi di HP / Desktop
+                </button>
+            </div>
         </div>
     </div>
 
@@ -97,6 +105,7 @@
                         <span class="text-indigo-300">Kelas Aktif: </span>
                         <select id="global-kelas-select" onchange="changeActiveKelas(this.value)" class="bg-indigo-950 text-amber-300 font-bold rounded px-2 py-0.5 border border-indigo-600 focus:outline-none"></select>
                     </div>
+                    <button type="button" id="btn-install-header" onclick="triggerInstallApp()" class="hidden bg-amber-400 hover:bg-amber-300 text-indigo-950 px-3 py-1.5 rounded-lg text-xs font-bold transition shadow">📲 Install di HP</button>
                     <button onclick="logoutSekolah()" class="bg-rose-600 hover:bg-rose-700 text-white px-3 py-1.5 rounded-lg text-xs font-bold transition">🚪 Ganti Sekolah</button>
                 </div>
             </div>
@@ -113,6 +122,7 @@
                 <button onclick="switchTab('poin')" id="nav-poin" class="nav-btn px-3 py-2 rounded-lg hover:bg-indigo-800 transition">💯 Leger Poin &amp; SP</button>
                 <button onclick="switchTab('bimbingan')" id="nav-bimbingan" class="nav-btn px-3 py-2 rounded-lg hover:bg-indigo-800 transition">🤝 Bimbingan BK</button>
                 <button onclick="switchTab('minatbakat')" id="nav-minatbakat" class="nav-btn px-3 py-2 rounded-lg hover:bg-indigo-800 transition">🌟 Minat &amp; Bakat</button>
+                <button onclick="switchTab('assets')" id="nav-assets" class="nav-btn px-3 py-2 rounded-lg hover:bg-indigo-800 transition">📁 Assets &amp; Surat BK</button>
                 <button onclick="switchTab('pengaturan')" id="nav-pengaturan" class="nav-btn px-3 py-2 rounded-lg hover:bg-indigo-800 transition">⚙️ Export &amp; Firebase</button>
             </div>
         </nav>
@@ -216,8 +226,11 @@
                         <p class="text-xs text-slate-500">Kelas Aktif: <span class="dash-curr-kelas font-bold text-indigo-700"></span></p>
                     </div>
                     <div class="flex gap-2 flex-wrap">
+                        <button onclick="downloadTemplateSiswa()" class="bg-indigo-600 hover:bg-indigo-700 text-white px-3 py-2 rounded-lg font-bold text-xs">
+                            ⬇️ Download Format (.xlsx)
+                        </button>
                         <label class="bg-blue-600 hover:bg-blue-700 text-white px-3 py-2 rounded-lg font-bold text-xs flex items-center gap-1 cursor-pointer">
-                            📥 Import Excel Siswa
+                            ⬆️ Upload &amp; Sinkron Otomatis (.xlsx/.csv)
                             <input type="file" onchange="importSiswaExcel(event)" accept=".xlsx, .xls, .csv" class="hidden">
                         </label>
                         <button onclick="exportSiswaExcel()" class="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-lg font-bold text-xs">📊 Export Siswa Excel</button>
@@ -606,6 +619,126 @@
                 </div>
             </section>
 
+            <!-- 8b. ASSETS, KOP SURAT & ADMINISTRASI SURAT MENYURAT BK -->
+            <section id="tab-assets" class="tab-content hidden space-y-6">
+                <div class="border-b pb-2 no-print">
+                    <h2 class="text-2xl font-bold text-slate-800">Assets Identitas KOP, Logo &amp; Format Surat BK</h2>
+                    <p class="text-xs text-slate-500">Simpan logo daerah, logo sekolah, teks KOP, serta unggah/kelola format surat administrasi BK untuk tiap sekolah (tersimpan di folder <code>assets</code> sekolah masing-masing di Firebase).</p>
+                </div>
+
+                <!-- 1. Identitas KOP & Logo -->
+                <div class="bg-white p-6 rounded-xl shadow-sm border border-slate-200 space-y-4">
+                    <h3 class="font-bold text-slate-800 text-lg">1. Identitas KOP &amp; Logo Surat Resmi</h3>
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div class="border border-dashed border-slate-300 rounded-xl p-4 text-center space-y-2">
+                            <p class="text-xs font-bold text-slate-700 uppercase">Logo Daerah (Kiri KOP)</p>
+                            <img id="preview-logo-daerah" src="" alt="Logo Daerah" class="h-20 mx-auto object-contain hidden border rounded p-1 bg-slate-50">
+                            <p id="empty-logo-daerah" class="text-xs text-slate-400">Belum ada logo daerah</p>
+                            <label class="inline-block bg-indigo-600 hover:bg-indigo-700 text-white px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer">
+                                ⬆️ Upload Logo Daerah (PNG/JPG)
+                                <input type="file" accept="image/*" onchange="uploadAssetLogo(event, 'logoDaerah')" class="hidden">
+                            </label>
+                            <button type="button" onclick="hapusAssetLogo('logoDaerah')" class="text-xs text-rose-600 font-bold hover:underline block mx-auto">Hapus</button>
+                        </div>
+                        <div class="border border-dashed border-slate-300 rounded-xl p-4 text-center space-y-2">
+                            <p class="text-xs font-bold text-slate-700 uppercase">Logo Sekolah (Kanan KOP)</p>
+                            <img id="preview-logo-sekolah" src="" alt="Logo Sekolah" class="h-20 mx-auto object-contain hidden border rounded p-1 bg-slate-50">
+                            <p id="empty-logo-sekolah" class="text-xs text-slate-400">Belum ada logo sekolah</p>
+                            <label class="inline-block bg-indigo-600 hover:bg-indigo-700 text-white px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer">
+                                ⬆️ Upload Logo Sekolah (PNG/JPG)
+                                <input type="file" accept="image/*" onchange="uploadAssetLogo(event, 'logoSekolah')" class="hidden">
+                            </label>
+                            <button type="button" onclick="hapusAssetLogo('logoSekolah')" class="text-xs text-rose-600 font-bold hover:underline block mx-auto">Hapus</button>
+                        </div>
+                    </div>
+
+                    <form onsubmit="saveKopText(event)" class="grid grid-cols-1 md:grid-cols-2 gap-3 pt-2">
+                        <div>
+                            <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Baris 1 KOP (Instansi Induk)</label>
+                            <input type="text" id="kop-instansi" placeholder="Misal: PEMERINTAH KOTA BAUBAU" class="w-full border p-2 rounded-lg text-sm">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Baris 2 KOP (Dinas)</label>
+                            <input type="text" id="kop-dinas" placeholder="Misal: DINAS PENDIDIKAN, PEMUDA DAN OLAHRAGA" class="w-full border p-2 rounded-lg text-sm">
+                        </div>
+                        <div class="md:col-span-2">
+                            <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Alamat &amp; Kontak Sekolah (Bawah KOP)</label>
+                            <input type="text" id="kop-alamat" placeholder="Misal: Jalan Jambu Mente No. 1, Telp. (0402) 2821493, Baubau" class="w-full border p-2 rounded-lg text-sm">
+                        </div>
+                        <div class="md:col-span-2">
+                            <button type="submit" class="bg-emerald-600 hover:bg-emerald-700 text-white px-5 py-2 rounded-lg text-sm font-bold">💾 Simpan KOP &amp; Identitas Surat</button>
+                        </div>
+                    </form>
+                </div>
+
+                <!-- 2. Upload Format Surat Administrasi BK -->
+                <div class="bg-white p-6 rounded-xl shadow-sm border border-slate-200 space-y-4">
+                    <h3 class="font-bold text-slate-800 text-lg">2. Upload Format Surat Administrasi BK (DOCX / PDF / Gambar)</h3>
+                    <p class="text-xs text-slate-500">Unggah template surat khusus sekolah Anda (maks. 2 MB per file agar sinkronisasi cepat di Firebase).</p>
+                    <form onsubmit="uploadFormatSurat(event)" class="grid grid-cols-1 md:grid-cols-3 gap-3 items-end">
+                        <div>
+                            <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Jenis Format Surat</label>
+                            <select id="asset-surat-jenis" class="w-full border p-2 rounded-lg text-sm bg-white">
+                                <option value="Surat Pemanggilan Orang Tua">Surat Pemanggilan Orang Tua</option>
+                                <option value="Surat Pernyataan Siswa">Surat Pernyataan Siswa</option>
+                                <option value="Surat Kunjungan Rumah (Home Visit)">Surat Kunjungan Rumah (Home Visit)</option>
+                                <option value="Surat Perjanjian (SP 1-6)">Surat Perjanjian (SP 1-6)</option>
+                                <option value="Berita Acara Konferensi Kasus">Berita Acara Konferensi Kasus</option>
+                                <option value="Administrasi Surat BK Lainnya">Administrasi Surat BK Lainnya</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Keterangan / Nama Dokumen</label>
+                            <input type="text" id="asset-surat-ket" placeholder="Misal: Format SP1 TA 2026/2027" class="w-full border p-2 rounded-lg text-sm" required>
+                        </div>
+                        <div>
+                            <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Pilih File</label>
+                            <input type="file" id="asset-surat-file" accept=".doc,.docx,.pdf,.png,.jpg,.jpeg,.xlsx" class="w-full border p-1.5 rounded-lg text-xs bg-white" required>
+                        </div>
+                        <div class="md:col-span-3">
+                            <button type="submit" class="bg-indigo-600 hover:bg-indigo-700 text-white px-5 py-2 rounded-lg text-sm font-bold">⬆️ Upload &amp; Simpan Format Surat</button>
+                        </div>
+                    </form>
+
+                    <div class="overflow-x-auto pt-2">
+                        <table class="w-full text-left border-collapse">
+                            <thead>
+                                <tr class="bg-slate-100 text-slate-600 uppercase text-xs border-b">
+                                    <th class="p-3">No</th>
+                                    <th class="p-3">Jenis Surat</th>
+                                    <th class="p-3">Nama / Keterangan</th>
+                                    <th class="p-3">Nama File</th>
+                                    <th class="p-3 text-center">Aksi</th>
+                                </tr>
+                            </thead>
+                            <tbody id="table-assets-surat-body" class="text-sm divide-y"></tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- 3. Generator Cetak Surat Otomatis dengan KOP -->
+                <div class="bg-white p-6 rounded-xl shadow-sm border border-slate-200 space-y-4 no-print">
+                    <h3 class="font-bold text-slate-800 text-lg">3. Cetak Cepat Surat Administrasi BK (Otomatis Pakai KOP &amp; Logo)</h3>
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-3 items-end">
+                        <div>
+                            <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Pilih Siswa</label>
+                            <select id="cetak-siswa-select" class="w-full border p-2 rounded-lg text-sm bg-white"></select>
+                        </div>
+                        <div>
+                            <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Pilih Jenis Surat</label>
+                            <select id="cetak-jenis-surat" class="w-full border p-2 rounded-lg text-sm bg-white">
+                                <option value="panggilan">Surat Pemanggilan Orang Tua</option>
+                                <option value="pernyataan">Surat Pernyataan Siswa</option>
+                                <option value="homevisit">Surat Kunjungan Rumah (Home Visit)</option>
+                            </select>
+                        </div>
+                        <div>
+                            <button type="button" onclick="cetakSuratBK()" class="w-full bg-slate-800 hover:bg-slate-900 text-white px-4 py-2 rounded-lg text-sm font-bold">🖨️ Cetak Surat dengan KOP</button>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
             <!-- 9. EXPORT & FIREBASE -->
             <section id="tab-pengaturan" class="tab-content hidden space-y-6 no-print">
                 <h2 class="text-2xl font-bold text-slate-800 border-b pb-2">Export Data &amp; Pengaturan Keamanan</h2>
@@ -633,6 +766,22 @@
             </section>
 
         </main>
+    </div>
+
+
+    <!-- MODAL PANDUAN INSTALL UNTUK IPHONE / IPAD (iOS SAFARI) -->
+    <div id="ios-install-modal" class="fixed inset-0 bg-black/60 z-50 hidden items-center justify-center p-4">
+        <div class="bg-white rounded-2xl max-w-sm w-full p-6 space-y-4 shadow-2xl text-center">
+            <div class="text-4xl">📲</div>
+            <h3 class="text-lg font-bold text-slate-800">Install di iPhone / iPad</h3>
+            <p class="text-xs text-slate-600 leading-relaxed text-left">
+                1. Pastikan aplikasi dibuka menggunakan browser <b>Safari</b>.<br>
+                2. Ketuk ikon <b>Bagikan / Share</b> (kotak dengan panah ke atas) di bagian bawah layar.<br>
+                3. Gulir ke bawah lalu pilih <b>Tambah ke Layar Utama (Add to Home Screen)</b>.<br>
+                4. Ketuk <b>Tambah (Add)</b> di pojok kanan atas.
+            </p>
+            <button type="button" onclick="closeIosInstallModal()" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white py-2 rounded-xl text-sm font-bold">Mengerti</button>
+        </div>
     </div>
 
     <script src="firebase-config.js"></script>

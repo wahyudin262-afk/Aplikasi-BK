@@ -93,7 +93,15 @@ function getDefaultAppData(kode, namaSekolah, kota, guru) {
         pelanggaran: [],
         bimbinganIndividu: [],
         bimbinganKelompok: [],
-        minatBakat: []
+        minatBakat: [],
+        assets: {
+            logoDaerah: '',
+            logoSekolah: '',
+            kopInstansi: 'PEMERINTAH KOTA / KABUPATEN',
+            kopDinas: 'DINAS PENDIDIKAN, PEMUDA DAN OLAHRAGA',
+            kopAlamat: 'Alamat sekolah belum diisi',
+            suratList: []
+        }
     };
 }
 
@@ -236,7 +244,12 @@ function normalizeAppData(val, kode) {
         pelanggaran: Array.isArray(val.pelanggaran) ? val.pelanggaran : [],
         bimbinganIndividu: Array.isArray(val.bimbinganIndividu) ? val.bimbinganIndividu : [],
         bimbinganKelompok: Array.isArray(val.bimbinganKelompok) ? val.bimbinganKelompok : [],
-        minatBakat: Array.isArray(val.minatBakat) ? val.minatBakat : []
+        minatBakat: Array.isArray(val.minatBakat) ? val.minatBakat : [],
+        assets: {
+            ...def.assets,
+            ...(val.assets || {}),
+            suratList: (val.assets && Array.isArray(val.assets.suratList)) ? val.assets.suratList : []
+        }
     };
 }
 
@@ -392,6 +405,7 @@ function renderAll() {
     renderBimbinganIndividuTable();
     renderBimbinganKelompokTable();
     renderMinatBakatTable();
+    renderAssets();
 }
 
 function renderDashTopPoin() {
@@ -864,7 +878,7 @@ function cetakSuratPanggilan(nama, kelas, poin, spLabel) {
         <html><head><title>Surat Panggilan (${spLabel}) - ${nama}</title>
         <style>body{font-family:'Times New Roman',serif;padding:40px;line-height:1.6}.header{text-align:center;border-bottom:3px double #000;padding-bottom:10px;margin-bottom:20px}.title{text-align:center;font-weight:bold;text-decoration:underline;margin-bottom:20px}.sig{width:100%;margin-top:45px}.sig td{text-align:center;width:50%}</style>
         </head><body>
-        <div class="header"><h2>${appData.profile.sekolah.toUpperCase()}</h2><p>TIM BIMBINGAN KONSELING (BK)</p></div>
+        ${buildKopHeaderHtml()}
         <div class="title">SURAT PANGGILAN ORANG TUA / WALI (${spLabel})</div>
         <p>Kepada Yth. Orang Tua/Wali dari:</p>
         <p style="margin-left:20px">Nama : <b>${nama}</b><br>Kelas : ${kelas}<br>Total Poin Pelanggaran : <b style="color:red">${poin} Poin</b></p>
@@ -877,30 +891,85 @@ function cetakSuratPanggilan(nama, kelas, poin, spLabel) {
     win.print();
 }
 
+function downloadTemplateSiswa() {
+    const rows = [
+        {
+            "Kelas": "VII-1",
+            "NISN": "0091234567",
+            "Nama Siswa": "Contoh: Budi Santoso",
+            "L/P": "L"
+        },
+        {
+            "Kelas": "VII-1",
+            "NISN": "0097654321",
+            "Nama Siswa": "Contoh: Siti Aminah",
+            "L/P": "P"
+        }
+    ];
+    const ws = XLSX.utils.json_to_sheet(rows);
+    ws['!cols'] = [{ wch: 12 }, { wch: 16 }, { wch: 30 }, { wch: 8 }];
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, "Format Data Siswa");
+    XLSX.writeFile(wb, "Template_Data_Siswa.xlsx");
+}
+
 function importSiswaExcel(e) {
     const file = e.target.files[0];
     if (!file) return;
     const reader = new FileReader();
     reader.onload = function(evt) {
-        const wb = XLSX.read(new Uint8Array(evt.target.result), { type: 'array' });
-        const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { defval: "" });
-        let count = 0;
-        rows.forEach(row => {
-            const keys = Object.keys(row);
-            const kNama = keys.find(k => k.toLowerCase().includes('nama')) || keys[2];
-            const kKelas = keys.find(k => k.toLowerCase().includes('kelas')) || keys[0];
-            const kNisn = keys.find(k => k.toLowerCase().includes('nisn')) || keys[1];
-            const kJk = keys.find(k => k.toLowerCase().includes('jk') || k.toLowerCase().includes('l/p')) || keys[3];
-            const nama = row[kNama] ? String(row[kNama]).trim() : '';
-            if (!nama) return;
-            const kelas = (row[kKelas] ? String(row[kKelas]).trim() : appData.activeKelas).toUpperCase();
-            if (!appData.kelases.includes(kelas)) appData.kelases.push(kelas);
-            appData.siswa.push({ id: Date.now() + Math.random(), nama, nisn: String(row[kNisn] || '').trim(), jk: (String(row[kJk] || 'L').toUpperCase().charAt(0) === 'P' ? 'P' : 'L'), kelas });
-            count++;
-        });
-        saveData();
-        alert(`Berhasil mengimpor ${count} siswa.`);
-        e.target.value = '';
+        try {
+            const wb = XLSX.read(new Uint8Array(evt.target.result), { type: 'array' });
+            const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { defval: "" });
+            let added = 0;
+            let updated = 0;
+            rows.forEach(row => {
+                const keys = Object.keys(row);
+                const findVal = (terms, fallbackIdx) => {
+                    const k = keys.find(key => terms.some(t => key.toLowerCase().includes(t)));
+                    if (k) return String(row[k]).trim();
+                    return fallbackIdx !== undefined && keys[fallbackIdx] ? String(row[keys[fallbackIdx]]).trim() : '';
+                };
+                const nama = findVal(['nama'], 2);
+                if (!nama || nama.toLowerCase().includes('contoh:')) return;
+                const kelas = (findVal(['kelas'], 0) || appData.activeKelas).toUpperCase();
+                const nisn = findVal(['nisn'], 1);
+                const jkRaw = findVal(['l/p', 'jk', 'kelamin', 'jenis'], 3).toUpperCase();
+                const jk = jkRaw.charAt(0) === 'P' ? 'P' : 'L';
+
+                if (!appData.kelases.includes(kelas)) appData.kelases.push(kelas);
+
+                const existingIdx = appData.siswa.findIndex(s =>
+                    (nisn && s.nisn && s.nisn === nisn) ||
+                    (s.nama.toLowerCase() === nama.toLowerCase() && s.kelas === kelas)
+                );
+
+                if (existingIdx >= 0) {
+                    appData.siswa[existingIdx] = {
+                        ...appData.siswa[existingIdx],
+                        nama,
+                        nisn: nisn || appData.siswa[existingIdx].nisn,
+                        jk,
+                        kelas
+                    };
+                    updated++;
+                } else {
+                    appData.siswa.push({
+                        id: Date.now() + Math.random(),
+                        nama,
+                        nisn,
+                        jk,
+                        kelas
+                    });
+                    added++;
+                }
+            });
+            saveData();
+            alert(`Sinkronisasi Data Siswa selesai!\n• Data baru ditambahkan: ${added}\n• Data lama diperbarui: ${updated}`);
+            e.target.value = '';
+        } catch (err) {
+            alert('Gagal membaca file. Pastikan menggunakan format Excel/CSV yang benar.');
+        }
     };
     reader.readAsArrayBuffer(file);
 }
@@ -927,4 +996,260 @@ function exportMinatBakatExcel() {
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, "Minat Bakat");
     XLSX.writeFile(wb, `Minat_Bakat_${appData.profile.sekolah.replace(/[^a-zA-Z0-9]/g, "_")}.xlsx`);
+}
+
+// =========================================================================
+// ASSETS, KOP SURAT, LOGO DAERAH/SEKOLAH & FORMAT SURAT BK
+// =========================================================================
+function renderAssets() {
+    if (!appData.assets) {
+        appData.assets = { logoDaerah: '', logoSekolah: '', kopInstansi: '', kopDinas: '', kopAlamat: '', suratList: [] };
+    }
+    const a = appData.assets;
+
+    const ldImg = document.getElementById('preview-logo-daerah');
+    const ldEmpty = document.getElementById('empty-logo-daerah');
+    if (ldImg && ldEmpty) {
+        if (a.logoDaerah) { ldImg.src = a.logoDaerah; ldImg.classList.remove('hidden'); ldEmpty.classList.add('hidden'); }
+        else { ldImg.classList.add('hidden'); ldEmpty.classList.remove('hidden'); }
+    }
+
+    const lsImg = document.getElementById('preview-logo-sekolah');
+    const lsEmpty = document.getElementById('empty-logo-sekolah');
+    if (lsImg && lsEmpty) {
+        if (a.logoSekolah) { lsImg.src = a.logoSekolah; lsImg.classList.remove('hidden'); lsEmpty.classList.add('hidden'); }
+        else { lsImg.classList.add('hidden'); lsEmpty.classList.remove('hidden'); }
+    }
+
+    const kInst = document.getElementById('kop-instansi');
+    const kDinas = document.getElementById('kop-dinas');
+    const kAlamat = document.getElementById('kop-alamat');
+    if (kInst) kInst.value = a.kopInstansi || '';
+    if (kDinas) kDinas.value = a.kopDinas || '';
+    if (kAlamat) kAlamat.value = a.kopAlamat || '';
+
+    // Dropdown siswa untuk cetak cepat surat BK
+    const cSel = document.getElementById('cetak-siswa-select');
+    if (cSel) {
+        cSel.innerHTML = '<option value="">-- Pilih Siswa --</option>';
+        appData.siswa.forEach(s => {
+            cSel.innerHTML += `<option value="${s.id}">${s.nama} (${s.kelas}) - ${getSiswaPoinTotal(s.id)} Poin</option>`;
+        });
+    }
+
+    // Tabel format surat tersimpan
+    const tBody = document.getElementById('table-assets-surat-body');
+    if (tBody) {
+        const list = a.suratList || [];
+        tBody.innerHTML = list.length ? '' : '<tr><td colspan="5" class="p-4 text-center text-slate-400">Belum ada format surat yang diunggah.</td></tr>';
+        list.forEach((item, i) => {
+            tBody.innerHTML += `
+                <tr class="hover:bg-slate-50">
+                    <td class="p-3 border-b">${i + 1}</td>
+                    <td class="p-3 border-b font-bold text-xs text-indigo-800">${item.jenis}</td>
+                    <td class="p-3 border-b text-xs">${item.ket}</td>
+                    <td class="p-3 border-b font-mono text-xs">${item.fileName}</td>
+                    <td class="p-3 border-b text-center space-x-2">
+                        <a href="${item.dataUrl}" download="${item.fileName}" class="text-emerald-700 font-bold text-xs hover:underline">⬇️ Unduh</a>
+                        <button onclick="deleteFormatSurat('${item.id}')" class="text-rose-600 font-bold text-xs hover:underline">Hapus</button>
+                    </td>
+                </tr>`;
+        });
+    }
+}
+
+function uploadAssetLogo(e, key) {
+    const file = e.target.files[0];
+    if (!file) return;
+    if (file.size > 1024 * 1024) {
+        alert('Ukuran logo terlalu besar. Gunakan gambar di bawah 1 MB.');
+        e.target.value = '';
+        return;
+    }
+    const reader = new FileReader();
+    reader.onload = function(evt) {
+        appData.assets[key] = evt.target.result;
+        saveData();
+        alert('Logo berhasil disimpan & tersinkronisasi!');
+        e.target.value = '';
+    };
+    reader.readAsDataURL(file);
+}
+
+function hapusAssetLogo(key) {
+    if (confirm('Hapus logo ini?')) {
+        appData.assets[key] = '';
+        saveData();
+    }
+}
+
+function saveKopText(e) {
+    e.preventDefault();
+    appData.assets.kopInstansi = document.getElementById('kop-instansi').value.trim();
+    appData.assets.kopDinas = document.getElementById('kop-dinas').value.trim();
+    appData.assets.kopAlamat = document.getElementById('kop-alamat').value.trim();
+    saveData();
+    alert('Identitas KOP surat berhasil disimpan!');
+}
+
+function uploadFormatSurat(e) {
+    e.preventDefault();
+    const jenis = document.getElementById('asset-surat-jenis').value;
+    const ket = document.getElementById('asset-surat-ket').value.trim();
+    const fileInput = document.getElementById('asset-surat-file');
+    const file = fileInput.files[0];
+    if (!file) return alert('Pilih file terlebih dahulu.');
+    if (file.size > 2 * 1024 * 1024) {
+        return alert('Ukuran file maksimal 2 MB agar sinkronisasi Firebase tetap cepat.');
+    }
+    const reader = new FileReader();
+    reader.onload = function(evt) {
+        if (!Array.isArray(appData.assets.suratList)) appData.assets.suratList = [];
+        appData.assets.suratList.unshift({
+            id: Date.now(),
+            jenis,
+            ket,
+            fileName: file.name,
+            dataUrl: evt.target.result
+        });
+        document.getElementById('asset-surat-ket').value = '';
+        fileInput.value = '';
+        saveData();
+        alert('Format surat berhasil diunggah & tersimpan di Assets sekolah!');
+    };
+    reader.readAsDataURL(file);
+}
+
+function deleteFormatSurat(id) {
+    if (confirm('Hapus format surat ini dari Assets?')) {
+        appData.assets.suratList = (appData.assets.suratList || []).filter(x => String(x.id) !== String(id));
+        saveData();
+    }
+}
+
+function buildKopHeaderHtml() {
+    const a = appData.assets || {};
+    const ld = a.logoDaerah ? `<img src="${a.logoDaerah}" style="height:72px;object-fit:contain;">` : '';
+    const ls = a.logoSekolah ? `<img src="${a.logoSekolah}" style="height:72px;object-fit:contain;">` : '';
+    return `
+        <table style="width:100%;border-bottom:3px double #000;padding-bottom:8px;margin-bottom:20px;">
+            <tr>
+                <td style="width:15%;text-align:left;vertical-align:middle;">${ld}</td>
+                <td style="width:70%;text-align:center;vertical-align:middle;">
+                    <div style="font-size:13pt;font-weight:bold;">${(a.kopInstansi || 'PEMERINTAH KOTA / KABUPATEN').toUpperCase()}</div>
+                    <div style="font-size:12pt;font-weight:bold;">${(a.kopDinas || 'DINAS PENDIDIKAN').toUpperCase()}</div>
+                    <div style="font-size:15pt;font-weight:bold;">${(appData.profile.sekolah || '').toUpperCase()}</div>
+                    <div style="font-size:9.5pt;">${a.kopAlamat || ''}</div>
+                </td>
+                <td style="width:15%;text-align:right;vertical-align:middle;">${ls}</td>
+            </tr>
+        </table>`;
+}
+
+function cetakSuratBK() {
+    const sId = document.getElementById('cetak-siswa-select').value;
+    const jenis = document.getElementById('cetak-jenis-surat').value;
+    const sObj = appData.siswa.find(s => String(s.id) === String(sId));
+    if (!sObj) return alert('Pilih siswa terlebih dahulu.');
+    const poin = getSiswaPoinTotal(sObj.id);
+    const st = getStatusSanksi(poin);
+    const tgl = new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
+    let judul = '';
+    let isi = '';
+    if (jenis === 'panggilan') {
+        judul = `SURAT PANGGILAN ORANG TUA / WALI (${st.sp})`;
+        isi = `<p>Kepada Yth.<br>Orang Tua / Wali dari peserta didik:<br><b>${sObj.nama}</b> (Kelas ${sObj.kelas})<br>Di Tempat</p>
+               <p>Dengan hormat, bersama surat ini kami mengundang Bapak/Ibu untuk hadir di sekolah guna melakukan konsultasi dan pembinaan terkait akumulasi poin pelanggaran tata tertib yang saat ini mencapai <b>${poin} poin</b> (${st.label}).</p>`;
+    } else if (jenis === 'pernyataan') {
+        judul = 'SURAT PERNYATAAN SISWA';
+        isi = `<p>Saya yang bertanda tangan di bawah ini:</p>
+               <p style="margin-left:20px;">Nama : <b>${sObj.nama}</b><br>NISN : ${sObj.nisn || '-'}<br>Kelas : ${sObj.kelas}<br>Total Poin Pelanggaran : ${poin} poin</p>
+               <p>Dengan ini menyatakan berjanji untuk tidak mengulangi pelanggaran tata tertib sekolah dan bersedia mematuhi seluruh peraturan yang berlaku di ${appData.profile.sekolah}. Apabila saya melanggar kembali, saya siap menerima sanksi sesuai ketentuan sekolah.</p>`;
+    } else {
+        judul = 'SURAT TUGAS KUNJUNGAN RUMAH (HOME VISIT)';
+        isi = `<p>Yang bertanda tangan di bawah ini Kepala ${appData.profile.sekolah} menugaskan Guru Bimbingan Konseling (<b>${appData.profile.guru}</b>) untuk melaksanakan kunjungan rumah (<i>Home Visit</i>) kepada orang tua/wali dari:</p>
+               <p style="margin-left:20px;">Nama Siswa : <b>${sObj.nama}</b><br>NISN : ${sObj.nisn || '-'}<br>Kelas : ${sObj.kelas}<br>Total Poin Pelanggaran : ${poin} poin</p>
+               <p>Demikian surat tugas ini dibuat untuk dilaksanakan dengan penuh tanggung jawab.</p>`;
+    }
+    const win = window.open('', '', 'width=820,height=680');
+    win.document.write(`
+        <html><head><title>${judul} - ${sObj.nama}</title>
+        <style>body{font-family:'Times New Roman',serif;padding:36px 46px;line-height:1.6;font-size:12pt}.title{text-align:center;font-weight:bold;text-decoration:underline;margin:18px 0;font-size:13pt}.sig{width:100%;margin-top:45px}.sig td{text-align:center;width:50%;vertical-align:top}</style>
+        </head><body>
+        ${buildKopHeaderHtml()}
+        <div class="title">${judul}</div>
+        ${isi}
+        <table class="sig"><tr>
+            <td>Mengetahui,<br>Kepala Sekolah<br><br><br><br><u><b>${appData.profile.kepsek}</b></u><br>NIP. ${appData.profile.kepsekNip}</td>
+            <td>${appData.profile.kota}, ${tgl}<br>Guru Bimbingan Konseling<br><br><br><br><u><b>${appData.profile.guru}</b></u><br>NIP. ${appData.profile.nip}</td>
+        </tr></table></body></html>`);
+    win.document.close();
+    win.print();
+}
+
+// =========================================================================
+// FITUR INSTALL APLIKASI (PWA) UNTUK ANDROID, IPHONE & DESKTOP
+// =========================================================================
+let deferredInstallPrompt = null;
+
+function isIosDevice() {
+    return /iphone|ipad|ipod/i.test(window.navigator.userAgent);
+}
+
+function isStandaloneMode() {
+    return window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+}
+
+function setInstallButtonsVisible(visible) {
+    ['btn-install-login', 'btn-install-header'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.classList.toggle('hidden', !visible);
+    });
+}
+
+window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    deferredInstallPrompt = e;
+    if (!isStandaloneMode()) {
+        setInstallButtonsVisible(true);
+    }
+});
+
+window.addEventListener('appinstalled', () => {
+    deferredInstallPrompt = null;
+    setInstallButtonsVisible(false);
+});
+
+window.addEventListener('DOMContentLoaded', () => {
+    if (isIosDevice() && !isStandaloneMode()) {
+        setInstallButtonsVisible(true);
+    }
+});
+
+function triggerInstallApp() {
+    if (deferredInstallPrompt) {
+        deferredInstallPrompt.prompt();
+        deferredInstallPrompt.userChoice.then((choiceResult) => {
+            if (choiceResult.outcome === 'accepted') {
+                setInstallButtonsVisible(false);
+            }
+            deferredInstallPrompt = null;
+        });
+    } else if (isIosDevice()) {
+        const modal = document.getElementById('ios-install-modal');
+        if (modal) {
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+    } else {
+        alert('Untuk menginstall aplikasi, buka menu browser (⋮) lalu pilih "Install aplikasi" / "Tambahkan ke Layar Utama".');
+    }
+}
+
+function closeIosInstallModal() {
+    const modal = document.getElementById('ios-install-modal');
+    if (modal) {
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+    }
 }
