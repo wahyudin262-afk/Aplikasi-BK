@@ -312,6 +312,32 @@ function switchBimbinganSubtab(sub) {
     document.getElementById('sub-btn-kelompok').className = !isInd ? 'px-4 py-1.5 rounded-lg bg-emerald-700 text-white text-xs font-bold' : 'px-4 py-1.5 rounded-lg bg-slate-200 text-slate-700 text-xs font-bold';
 }
 
+
+function syncKelasesFromSiswa() {
+    if (!Array.isArray(appData.kelases)) appData.kelases = [];
+    appData.siswa.forEach(s => {
+        if (s.kelas) {
+            const k = String(s.kelas).trim().toUpperCase();
+            if (k && !appData.kelases.includes(k)) {
+                appData.kelases.push(k);
+            }
+        }
+    });
+    appData.kelases.sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+}
+
+function onSiswaKelasSelectChange(val) {
+    if (val === '__ALL__') {
+        filterSiswaTable('all');
+    } else {
+        appData.activeKelas = val;
+        currentSiswaFilter = 'active';
+        document.getElementById('btn-filter-active').className = 'px-3 py-1 rounded bg-indigo-900 text-white font-bold text-xs';
+        document.getElementById('btn-filter-all').className = 'px-3 py-1 rounded bg-slate-200 text-slate-700 font-bold text-xs';
+        saveData();
+    }
+}
+
 function changeActiveKelas(k) {
     appData.activeKelas = k;
     saveData();
@@ -346,13 +372,18 @@ function renderAll() {
     document.getElementById('header-kepsek').textContent = `Kepala Sekolah: ${appData.profile.kepsek} | NIP: ${appData.profile.kepsekNip}`;
     document.querySelectorAll('.dash-curr-kelas').forEach(el => el.textContent = appData.activeKelas);
 
+    syncKelasesFromSiswa();
     const gSelect = document.getElementById('global-kelas-select');
     const sSelect = document.getElementById('siswa-kelas-select');
+    const fSelect = document.getElementById('siswa-filter-kelas-select');
     gSelect.innerHTML = '';
     sSelect.innerHTML = '';
+    if (fSelect) fSelect.innerHTML = `<option value="__ALL__" ${currentSiswaFilter === 'all' ? 'selected' : ''}>Semua Kelas (${appData.siswa.length} siswa)</option>`;
     appData.kelases.forEach(k => {
-        gSelect.innerHTML += `<option value="${k}" ${k === appData.activeKelas ? 'selected' : ''}>Kelas ${k}</option>`;
+        const countK = appData.siswa.filter(s => s.kelas === k).length;
+        gSelect.innerHTML += `<option value="${k}" ${k === appData.activeKelas ? 'selected' : ''}>Kelas ${k} (${countK})</option>`;
         sSelect.innerHTML += `<option value="${k}" ${k === appData.activeKelas ? 'selected' : ''}>${k}</option>`;
+        if (fSelect) fSelect.innerHTML += `<option value="${k}" ${currentSiswaFilter === 'active' && k === appData.activeKelas ? 'selected' : ''}>Kelas ${k} (${countK} siswa)</option>`;
     });
 
     const pSiswa = document.getElementById('pel-siswa-select');
@@ -923,6 +954,7 @@ function importSiswaExcel(e) {
             const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { defval: "" });
             let added = 0;
             let updated = 0;
+            const importedClasses = [];
             rows.forEach(row => {
                 const keys = Object.keys(row);
                 const findVal = (terms, fallbackIdx) => {
@@ -938,6 +970,7 @@ function importSiswaExcel(e) {
                 const jk = jkRaw.charAt(0) === 'P' ? 'P' : 'L';
 
                 if (!appData.kelases.includes(kelas)) appData.kelases.push(kelas);
+                if (!importedClasses.includes(kelas)) importedClasses.push(kelas);
 
                 const existingIdx = appData.siswa.findIndex(s =>
                     (nisn && s.nisn && s.nisn === nisn) ||
@@ -964,8 +997,17 @@ function importSiswaExcel(e) {
                     added++;
                 }
             });
+            if (importedClasses.length > 0 && !appData.siswa.some(s => s.kelas === appData.activeKelas)) {
+                appData.activeKelas = importedClasses[0];
+            }
+            if (importedClasses.length > 1) {
+                currentSiswaFilter = 'all';
+            } else if (importedClasses.length === 1) {
+                appData.activeKelas = importedClasses[0];
+                currentSiswaFilter = 'active';
+            }
             saveData();
-            alert(`Sinkronisasi Data Siswa selesai!\n• Data baru ditambahkan: ${added}\n• Data lama diperbarui: ${updated}`);
+            alert(`Sinkronisasi Data Siswa selesai!\n• Data baru ditambahkan: ${added}\n• Data lama diperbarui: ${updated}\n• Kelas terdeteksi: ${importedClasses.join(', ') || '-'}`);
             e.target.value = '';
         } catch (err) {
             alert('Gagal membaca file. Pastikan menggunakan format Excel/CSV yang benar.');

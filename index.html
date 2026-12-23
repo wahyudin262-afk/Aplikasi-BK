@@ -263,8 +263,11 @@
                 </form>
 
                 <div class="flex flex-wrap items-center justify-between gap-3 no-print bg-white p-3 rounded-lg border text-sm">
-                    <div class="flex items-center gap-2">
-                        <span class="font-bold text-slate-600 text-xs">Filter:</span>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <span class="font-bold text-slate-600 text-xs">Pilih Kelas:</span>
+                        <select id="siswa-filter-kelas-select" onchange="onSiswaKelasSelectChange(this.value)" class="border border-indigo-300 bg-indigo-50 text-indigo-900 font-bold rounded-lg px-2.5 py-1 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                            <option value="__ALL__">Semua Kelas</option>
+                        </select>
                         <button onclick="filterSiswaTable('active')" id="btn-filter-active" class="px-3 py-1 rounded bg-indigo-900 text-white font-bold text-xs">Kelas <span class="dash-curr-kelas"></span> Saja</button>
                         <button onclick="filterSiswaTable('all')" id="btn-filter-all" class="px-3 py-1 rounded bg-slate-200 text-slate-700 font-bold text-xs">Semua Kelas</button>
                     </div>
