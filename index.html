@@ -1,0 +1,648 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#312e81">
+    <title>Perangkat BK V2 - Tata Tertib, Bimbingan &amp; Minat Bakat</title>
+    <link rel="manifest" href="manifest.webmanifest">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-auth-compat.js"></script>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body class="bg-slate-100 font-sans text-slate-800 min-h-screen flex flex-col">
+
+    <!-- LAYAR LOGIN / REGISTRASI SEKOLAH -->
+    <div id="auth-screen" class="fixed inset-0 bg-gradient-to-br from-indigo-950 via-indigo-900 to-slate-900 z-50 flex items-center justify-center p-4 overflow-y-auto">
+        <div class="bg-white rounded-2xl shadow-2xl max-w-md w-full p-6 sm:p-8 fade-in space-y-5">
+            <div class="text-center space-y-1">
+                <div class="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-indigo-100 text-indigo-700 text-3xl mb-1 shadow-inner">🎓</div>
+                <h1 class="text-2xl font-black text-indigo-950">Perangkat BK Digital V2</h1>
+                <p class="text-xs text-slate-500">Multi-Sekolah • Tata Tertib • Bimbingan • Minat &amp; Bakat</p>
+            </div>
+
+            <div id="firebase-warning-banner" class="hidden bg-amber-50 border border-amber-300 text-amber-900 p-3 rounded-xl text-xs leading-relaxed">
+                <strong>⚠️ Firebase Baru Belum Diisi:</strong> Anda sedang berjalan dalam <b>Mode Lokal (Browser)</b>. Untuk sinkronisasi cloud antar perangkat, isi <code>firebase-config.js</code> dengan proyek Firebase baru Anda (lihat panduan di <code>readme.md</code>).
+            </div>
+
+            <div class="grid grid-cols-2 bg-slate-100 p-1 rounded-xl text-xs font-bold">
+                <button type="button" id="auth-tab-login" onclick="switchAuthMode('login')" class="py-2 rounded-lg bg-white text-indigo-900 shadow-sm transition">🔑 Masuk Sekolah</button>
+                <button type="button" id="auth-tab-register" onclick="switchAuthMode('register')" class="py-2 rounded-lg text-slate-500 hover:text-indigo-900 transition">🏫 Daftarkan Sekolah</button>
+            </div>
+
+            <form id="form-login-sekolah" onsubmit="loginSekolah(event)" class="space-y-4">
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Kode Sekolah / NPSN</label>
+                    <input type="text" id="login-kode" placeholder="Contoh: smpn1baubau" class="w-full border border-slate-300 p-2.5 rounded-xl text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-none" required>
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 uppercase mb-1">PIN Keamanan Sekolah</label>
+                    <input type="password" id="login-pin" placeholder="Masukkan PIN" class="w-full border border-slate-300 p-2.5 rounded-xl text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-none" required>
+                </div>
+                <button type="submit" id="btn-login-submit" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white py-2.5 rounded-xl font-bold text-sm shadow transition">
+                    Masuk ke Ruang BK
+                </button>
+                <p id="auth-error-login" class="text-xs text-rose-600 font-semibold text-center hidden"></p>
+            </form>
+
+            <form id="form-register-sekolah" onsubmit="registerSekolah(event)" class="space-y-3 hidden">
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Kode Sekolah / NPSN (Unik)</label>
+                    <input type="text" id="reg-kode" placeholder="Tanpa spasi, misal: smpn1baubau" class="w-full border border-slate-300 p-2 rounded-xl text-sm focus:ring-2 focus:ring-emerald-500 focus:outline-none" required>
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Nama Resmi Sekolah</label>
+                    <input type="text" id="reg-nama" placeholder="Misal: SMP Negeri 1 Baubau" class="w-full border border-slate-300 p-2 rounded-xl text-sm focus:ring-2 focus:ring-emerald-500 focus:outline-none" required>
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Kota / Kabupaten</label>
+                    <input type="text" id="reg-kota" placeholder="Misal: Baubau" class="w-full border border-slate-300 p-2 rounded-xl text-sm focus:ring-2 focus:ring-emerald-500 focus:outline-none" required>
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Nama Guru BK</label>
+                    <input type="text" id="reg-guru" placeholder="Nama lengkap & gelar" class="w-full border border-slate-300 p-2 rounded-xl text-sm focus:ring-2 focus:ring-emerald-500 focus:outline-none" required>
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Buat PIN Keamanan Sekolah</label>
+                    <input type="password" id="reg-pin" minlength="6" placeholder="Minimal 6 karakter" class="w-full border border-slate-300 p-2 rounded-xl text-sm focus:ring-2 focus:ring-emerald-500 focus:outline-none" required>
+                </div>
+                <button type="submit" id="btn-reg-submit" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white py-2.5 rounded-xl font-bold text-sm shadow transition">
+                    Buat Ruang Data Sekolah
+                </button>
+                <p id="auth-error-reg" class="text-xs text-rose-600 font-semibold text-center hidden"></p>
+            </form>
+        </div>
+    </div>
+
+    <!-- APLIKASI UTAMA -->
+    <div id="main-app" class="hidden flex-1 flex flex-col">
+
+        <!-- Header -->
+        <header class="bg-indigo-900 text-white shadow-md no-print">
+            <div class="max-w-7xl mx-auto px-4 py-4 flex flex-wrap justify-between items-center gap-4">
+                <div>
+                    <div class="flex items-center gap-2">
+                        <h1 id="header-sekolah" class="text-xl font-bold tracking-wide">NAMA SEKOLAH</h1>
+                        <span id="header-kode-badge" class="text-[10px] px-2 py-0.5 rounded bg-indigo-700 text-indigo-200 font-mono"></span>
+                    </div>
+                    <p id="header-guru" class="text-xs text-indigo-200">Guru BK: - | NIP: -</p>
+                    <p id="header-kepsek" class="text-xs text-indigo-300">Kepala Sekolah: -</p>
+                </div>
+                <div class="flex flex-wrap items-center gap-2">
+                    <span id="firebase-status" class="text-xs px-2.5 py-1 rounded-full font-bold bg-yellow-500 text-slate-900">Status...</span>
+                    <div class="bg-indigo-800 px-3 py-1.5 rounded-lg border border-indigo-700 text-xs">
+                        <span class="text-indigo-300">Kelas Aktif: </span>
+                        <select id="global-kelas-select" onchange="changeActiveKelas(this.value)" class="bg-indigo-950 text-amber-300 font-bold rounded px-2 py-0.5 border border-indigo-600 focus:outline-none"></select>
+                    </div>
+                    <button onclick="logoutSekolah()" class="bg-rose-600 hover:bg-rose-700 text-white px-3 py-1.5 rounded-lg text-xs font-bold transition">🚪 Ganti Sekolah</button>
+                </div>
+            </div>
+        </header>
+
+        <!-- Navigation Tabs -->
+        <nav class="bg-indigo-950 text-indigo-200 shadow border-b border-indigo-800 no-print">
+            <div class="max-w-7xl mx-auto px-4 flex flex-wrap gap-1 py-2 overflow-x-auto text-xs sm:text-sm">
+                <button onclick="switchTab('dashboard')" id="nav-dashboard" class="nav-btn px-3 py-2 rounded-lg hover:bg-indigo-800 transition active-tab">📊 Dashboard</button>
+                <button onclick="switchTab('profile')" id="nav-profile" class="nav-btn px-3 py-2 rounded-lg hover:bg-indigo-800 transition">👤 Profil &amp; Kelas</button>
+                <button onclick="switchTab('siswa')" id="nav-siswa" class="nav-btn px-3 py-2 rounded-lg hover:bg-indigo-800 transition">👨‍🎓 Data Siswa</button>
+                <button onclick="switchTab('katalog')" id="nav-katalog" class="nav-btn px-3 py-2 rounded-lg hover:bg-indigo-800 transition">⚠️ Master Tatib</button>
+                <button onclick="switchTab('pelanggaran')" id="nav-pelanggaran" class="nav-btn px-3 py-2 rounded-lg hover:bg-indigo-800 transition">📝 Catat Pelanggaran</button>
+                <button onclick="switchTab('poin')" id="nav-poin" class="nav-btn px-3 py-2 rounded-lg hover:bg-indigo-800 transition">💯 Leger Poin &amp; SP</button>
+                <button onclick="switchTab('bimbingan')" id="nav-bimbingan" class="nav-btn px-3 py-2 rounded-lg hover:bg-indigo-800 transition">🤝 Bimbingan BK</button>
+                <button onclick="switchTab('minatbakat')" id="nav-minatbakat" class="nav-btn px-3 py-2 rounded-lg hover:bg-indigo-800 transition">🌟 Minat &amp; Bakat</button>
+                <button onclick="switchTab('pengaturan')" id="nav-pengaturan" class="nav-btn px-3 py-2 rounded-lg hover:bg-indigo-800 transition">⚙️ Export &amp; Firebase</button>
+            </div>
+        </nav>
+
+        <!-- Main Content -->
+        <main class="max-w-7xl mx-auto px-4 py-6 flex-1 w-full">
+
+            <!-- 1. DASHBOARD -->
+            <section id="tab-dashboard" class="tab-content space-y-6">
+                <h2 class="text-2xl font-bold text-slate-800 border-b pb-2 no-print">Overview Bimbingan Konseling</h2>
+                <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
+                    <div class="bg-white p-5 rounded-xl shadow-sm border border-slate-200">
+                        <p class="text-xs font-semibold text-slate-500 uppercase">Total Siswa</p>
+                        <p id="dash-total-siswa" class="text-3xl font-black text-indigo-600 mt-1">0</p>
+                    </div>
+                    <div class="bg-white p-5 rounded-xl shadow-sm border border-slate-200">
+                        <p class="text-xs font-semibold text-slate-500 uppercase">Kasus Pelanggaran</p>
+                        <p id="dash-total-kasus" class="text-3xl font-black text-rose-600 mt-1">0</p>
+                    </div>
+                    <div class="bg-white p-5 rounded-xl shadow-sm border border-slate-200">
+                        <p class="text-xs font-semibold text-slate-500 uppercase">Bimbingan BK (Individu/Klp)</p>
+                        <p id="dash-total-bimbingan" class="text-3xl font-black text-emerald-600 mt-1">0</p>
+                    </div>
+                    <div class="bg-white p-5 rounded-xl shadow-sm border border-slate-200">
+                        <p class="text-xs font-semibold text-slate-500 uppercase">Data Minat &amp; Bakat</p>
+                        <p id="dash-total-minat" class="text-3xl font-black text-amber-600 mt-1">0</p>
+                    </div>
+                </div>
+
+                <div class="bg-white p-6 rounded-xl shadow-sm border border-slate-200">
+                    <h3 class="text-lg font-bold text-slate-800 mb-3">Siswa Poin Tertinggi - Kelas <span class="dash-curr-kelas font-black text-indigo-700"></span></h3>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left border-collapse">
+                            <thead>
+                                <tr class="bg-slate-100 text-slate-600 uppercase text-xs border-b">
+                                    <th class="p-3">Rank</th>
+                                    <th class="p-3">Nama Siswa</th>
+                                    <th class="p-3">Kelas</th>
+                                    <th class="p-3 text-center">Akumulasi Poin</th>
+                                    <th class="p-3 text-center">Tahapan Sanksi (SP)</th>
+                                </tr>
+                            </thead>
+                            <tbody id="table-dash-top-poin" class="text-sm divide-y"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+
+            <!-- 2. PROFIL & KELAS -->
+            <section id="tab-profile" class="tab-content hidden space-y-6">
+                <h2 class="text-2xl font-bold text-slate-800 border-b pb-2 no-print">Profil Sekolah, Guru BK &amp; Kepala Sekolah</h2>
+                <form onsubmit="saveProfile(event)" class="bg-white p-6 rounded-xl shadow-sm border border-slate-200 grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Nama Sekolah</label>
+                        <input type="text" id="prof-sekolah" class="w-full border p-2 rounded-lg text-sm" required>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Kota / Kabupaten</label>
+                        <input type="text" id="prof-kota" class="w-full border p-2 rounded-lg text-sm" required>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Nama Guru BK</label>
+                        <input type="text" id="prof-guru" class="w-full border p-2 rounded-lg text-sm" required>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 uppercase mb-1">NIP Guru BK</label>
+                        <input type="text" id="prof-nip" class="w-full border p-2 rounded-lg text-sm">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Nama Kepala Sekolah</label>
+                        <input type="text" id="prof-kepsek" class="w-full border p-2 rounded-lg text-sm" required>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 uppercase mb-1">NIP Kepala Sekolah</label>
+                        <input type="text" id="prof-kepsek-nip" class="w-full border p-2 rounded-lg text-sm">
+                    </div>
+                    <div class="md:col-span-2">
+                        <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Tahun Pelajaran &amp; Semester</label>
+                        <input type="text" id="prof-semester" class="w-full border p-2 rounded-lg text-sm">
+                    </div>
+                    <div class="md:col-span-2">
+                        <button type="submit" class="bg-indigo-600 hover:bg-indigo-700 text-white px-5 py-2 rounded-lg font-bold text-sm">Simpan Profil</button>
+                    </div>
+                </form>
+
+                <div class="bg-white p-6 rounded-xl shadow-sm border border-slate-200 space-y-4">
+                    <h3 class="font-bold text-slate-800 text-lg">Daftar Kelas Bimbingan</h3>
+                    <form onsubmit="addKelas(event)" class="flex gap-2 max-w-md">
+                        <input type="text" id="kelas-baru-nama" placeholder="Tambah Kelas (misal: VII-1)..." class="flex-1 border p-2 rounded-lg text-sm" required>
+                        <button type="submit" class="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-lg font-bold text-xs">+ Tambah Kelas</button>
+                    </form>
+                    <div id="list-kelases" class="flex flex-wrap gap-2 pt-2"></div>
+                </div>
+            </section>
+
+            <!-- 3. DATA SISWA -->
+            <section id="tab-siswa" class="tab-content hidden space-y-6">
+                <div class="flex justify-between items-center border-b pb-2 no-print flex-wrap gap-2">
+                    <div>
+                        <h2 class="text-2xl font-bold text-slate-800">Manajemen Data Siswa</h2>
+                        <p class="text-xs text-slate-500">Kelas Aktif: <span class="dash-curr-kelas font-bold text-indigo-700"></span></p>
+                    </div>
+                    <div class="flex gap-2 flex-wrap">
+                        <label class="bg-blue-600 hover:bg-blue-700 text-white px-3 py-2 rounded-lg font-bold text-xs flex items-center gap-1 cursor-pointer">
+                            📥 Import Excel Siswa
+                            <input type="file" onchange="importSiswaExcel(event)" accept=".xlsx, .xls, .csv" class="hidden">
+                        </label>
+                        <button onclick="exportSiswaExcel()" class="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-lg font-bold text-xs">📊 Export Siswa Excel</button>
+                    </div>
+                </div>
+
+                <form onsubmit="addSiswa(event)" class="bg-white p-6 rounded-xl shadow-sm border border-slate-200 grid grid-cols-1 md:grid-cols-4 gap-4 no-print">
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Nama Lengkap</label>
+                        <input type="text" id="siswa-nama" class="w-full border p-2 rounded-lg text-sm" required>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 uppercase mb-1">NISN</label>
+                        <input type="text" id="siswa-nisn" class="w-full border p-2 rounded-lg text-sm">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Jenis Kelamin</label>
+                        <select id="siswa-jk" class="w-full border p-2 rounded-lg text-sm bg-white">
+                            <option value="L">Laki-Laki (L)</option>
+                            <option value="P">Perempuan (P)</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Kelas</label>
+                        <select id="siswa-kelas-select" class="w-full border p-2 rounded-lg text-sm bg-white"></select>
+                    </div>
+                    <div class="md:col-span-4">
+                        <button type="submit" class="bg-indigo-600 hover:bg-indigo-700 text-white px-5 py-2 rounded-lg font-bold text-sm">+ Tambah Siswa</button>
+                    </div>
+                </form>
+
+                <div class="flex flex-wrap items-center justify-between gap-3 no-print bg-white p-3 rounded-lg border text-sm">
+                    <div class="flex items-center gap-2">
+                        <span class="font-bold text-slate-600 text-xs">Filter:</span>
+                        <button onclick="filterSiswaTable('active')" id="btn-filter-active" class="px-3 py-1 rounded bg-indigo-900 text-white font-bold text-xs">Kelas <span class="dash-curr-kelas"></span> Saja</button>
+                        <button onclick="filterSiswaTable('all')" id="btn-filter-all" class="px-3 py-1 rounded bg-slate-200 text-slate-700 font-bold text-xs">Semua Kelas</button>
+                    </div>
+                    <input type="text" id="siswa-search-input" oninput="renderSiswaTable()" placeholder="🔍 Cari nama / NISN / kelas..." class="w-full sm:w-64 border p-2 rounded-lg text-xs">
+                </div>
+
+                <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-x-auto">
+                    <table class="w-full text-left border-collapse">
+                        <thead>
+                            <tr class="bg-slate-100 text-slate-600 uppercase text-xs">
+                                <th class="p-3 border-b">No</th>
+                                <th class="p-3 border-b">Kelas</th>
+                                <th class="p-3 border-b">NISN</th>
+                                <th class="p-3 border-b">Nama Siswa</th>
+                                <th class="p-3 border-b">L/P</th>
+                                <th class="p-3 border-b text-center">Total Poin</th>
+                                <th class="p-3 border-b text-center no-print">Aksi</th>
+                            </tr>
+                        </thead>
+                        <tbody id="table-siswa-body" class="text-sm divide-y"></tbody>
+                    </table>
+                </div>
+            </section>
+
+            <!-- 4. MASTER TATA TERTIB (EDIT, TAMBAH, HAPUS) -->
+            <section id="tab-katalog" class="tab-content hidden space-y-6">
+                <div class="flex justify-between items-center border-b pb-2 no-print flex-wrap gap-2">
+                    <div>
+                        <h2 class="text-2xl font-bold text-slate-800">Master Tata Tertib &amp; Pelanggaran</h2>
+                        <p class="text-xs text-slate-500">Panduan awal berdasarkan Tata Tertib SMPN 1 Baubau TA. 2026/2027 (Dapat ditambah, diedit &amp; dihapus)</p>
+                    </div>
+                    <button onclick="resetDefaultTatib()" class="bg-amber-600 hover:bg-amber-700 text-white px-3 py-2 rounded-lg font-bold text-xs">🔄 Muat Ulang Standar Tatib</button>
+                </div>
+
+                <form onsubmit="saveKatalog(event)" class="bg-white p-6 rounded-xl shadow-sm border border-slate-200 grid grid-cols-1 md:grid-cols-12 gap-4 no-print">
+                    <input type="hidden" id="kat-edit-id">
+                    <div class="md:col-span-5">
+                        <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Jenis Pelanggaran</label>
+                        <input type="text" id="kat-nama" placeholder="Deskripsi pelanggaran..." class="w-full border p-2 rounded-lg text-sm" required>
+                    </div>
+                    <div class="md:col-span-2">
+                        <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Kategori</label>
+                        <select id="kat-kategori" class="w-full border p-2 rounded-lg text-sm bg-white">
+                            <option value="Kerapihan">Kerapihan</option>
+                            <option value="Kerajinan">Kerajinan</option>
+                            <option value="Kelakuan">Kelakuan</option>
+                        </select>
+                    </div>
+                    <div class="md:col-span-2">
+                        <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Poin</label>
+                        <input type="number" id="kat-poin" min="1" max="100" placeholder="5" class="w-full border p-2 rounded-lg text-sm" required>
+                    </div>
+                    <div class="md:col-span-3">
+                        <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Tindakan / Sanksi</label>
+                        <input type="text" id="kat-tindakan" placeholder="Tindakan guru BK..." class="w-full border p-2 rounded-lg text-sm">
+                    </div>
+                    <div class="md:col-span-12 flex gap-2">
+                        <button type="submit" id="btn-kat-submit" class="bg-indigo-600 hover:bg-indigo-700 text-white px-5 py-2 rounded-lg font-bold text-sm">+ Tambah Jenis Pelanggaran</button>
+                        <button type="button" id="btn-kat-cancel" onclick="cancelEditKatalog()" class="hidden bg-slate-300 hover:bg-slate-400 text-slate-800 px-4 py-2 rounded-lg font-bold text-sm">Batal Edit</button>
+                    </div>
+                </form>
+
+                <div class="flex flex-wrap gap-2 no-print">
+                    <button onclick="setKatalogFilter('all')" class="kat-filter-btn px-3 py-1 rounded bg-indigo-900 text-white text-xs font-bold" data-cat="all">Semua</button>
+                    <button onclick="setKatalogFilter('Kerapihan')" class="kat-filter-btn px-3 py-1 rounded bg-slate-200 text-slate-700 text-xs font-bold" data-cat="Kerapihan">Kerapihan (17)</button>
+                    <button onclick="setKatalogFilter('Kerajinan')" class="kat-filter-btn px-3 py-1 rounded bg-slate-200 text-slate-700 text-xs font-bold" data-cat="Kerajinan">Kerajinan (7)</button>
+                    <button onclick="setKatalogFilter('Kelakuan')" class="kat-filter-btn px-3 py-1 rounded bg-slate-200 text-slate-700 text-xs font-bold" data-cat="Kelakuan">Kelakuan (31)</button>
+                </div>
+
+                <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-x-auto">
+                    <table class="w-full text-left border-collapse">
+                        <thead>
+                            <tr class="bg-slate-100 text-slate-600 uppercase text-xs">
+                                <th class="p-3 border-b text-center w-10">No</th>
+                                <th class="p-3 border-b">Kategori</th>
+                                <th class="p-3 border-b">Jenis Pelanggaran</th>
+                                <th class="p-3 border-b text-center">Poin</th>
+                                <th class="p-3 border-b">Tindakan / Sanksi Standar</th>
+                                <th class="p-3 border-b text-center no-print w-32">Aksi</th>
+                            </tr>
+                        </thead>
+                        <tbody id="table-katalog-body" class="text-sm divide-y"></tbody>
+                    </table>
+                </div>
+            </section>
+
+            <!-- 5. CATAT PELANGGARAN -->
+            <section id="tab-pelanggaran" class="tab-content hidden space-y-6">
+                <div class="flex justify-between items-center border-b pb-2 no-print">
+                    <h2 class="text-2xl font-bold text-slate-800">Pencatatan Pelanggaran Siswa</h2>
+                    <button onclick="exportPelanggaranExcel()" class="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-lg font-bold text-xs">📊 Export Excel</button>
+                </div>
+
+                <form onsubmit="addPelanggaran(event)" class="bg-white p-6 rounded-xl shadow-sm border border-slate-200 grid grid-cols-1 md:grid-cols-3 gap-4 no-print">
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Tanggal</label>
+                        <input type="date" id="pel-tanggal" class="w-full border p-2 rounded-lg text-sm" required>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Siswa (Kelas <span class="dash-curr-kelas"></span>)</label>
+                        <select id="pel-siswa-select" class="w-full border p-2 rounded-lg text-sm bg-white" required></select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Jenis Pelanggaran</label>
+                        <select id="pel-katalog-select" class="w-full border p-2 rounded-lg text-sm bg-white" required></select>
+                    </div>
+                    <div class="md:col-span-3">
+                        <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Keterangan / Kronologi</label>
+                        <input type="text" id="pel-keterangan" placeholder="Catatan kejadian..." class="w-full border p-2 rounded-lg text-sm">
+                    </div>
+                    <div class="md:col-span-3">
+                        <button type="submit" class="bg-rose-600 hover:bg-rose-700 text-white px-5 py-2 rounded-lg font-bold text-sm">+ Simpan Pelanggaran</button>
+                    </div>
+                </form>
+
+                <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-x-auto">
+                    <table class="w-full text-left border-collapse">
+                        <thead>
+                            <tr class="bg-slate-100 text-slate-600 uppercase text-xs">
+                                <th class="p-3 border-b">Tanggal</th>
+                                <th class="p-3 border-b">Kelas</th>
+                                <th class="p-3 border-b">Nama Siswa</th>
+                                <th class="p-3 border-b">Pelanggaran</th>
+                                <th class="p-3 border-b text-center">Poin</th>
+                                <th class="p-3 border-b">Keterangan</th>
+                                <th class="p-3 border-b text-center no-print">Aksi</th>
+                            </tr>
+                        </thead>
+                        <tbody id="table-pelanggaran-body" class="text-sm divide-y"></tbody>
+                    </table>
+                </div>
+            </section>
+
+            <!-- 6. LEGER POIN & SURAT PANGGILAN -->
+            <section id="tab-poin" class="tab-content hidden space-y-6">
+                <div class="flex justify-between items-center border-b pb-2 no-print">
+                    <h2 class="text-2xl font-bold text-slate-800">Leger Akumulasi Poin &amp; Sanksi (Pasal 8)</h2>
+                    <button onclick="window.print()" class="bg-slate-700 hover:bg-slate-800 text-white px-4 py-2 rounded-lg font-bold text-xs">🖨️ Cetak PDF</button>
+                </div>
+                <div class="bg-white p-4 rounded-xl shadow-sm border border-slate-200 text-xs text-slate-600 leading-relaxed">
+                    <strong>Tahapan Poin (Pasal 8 Tata Tertib):</strong> 5–25 (Teguran Lisan) | 26–50 (Panggilan OT ke-1 / SP 1) | 51–65 (Panggilan OT ke-2 / SP 2) | 66–75 (Panggilan OT ke-3 / SP 3) | 76–85 (Panggilan OT ke-4 / SP 4) | 86–90 (Panggilan OT ke-5 / Skorsing 6 Hari / SP 5) | 91–95 (Konferensi Kasus / SP 6) | 100 (Dikembalikan ke Orang Tua).
+                </div>
+                <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-x-auto">
+                    <table class="w-full text-left border-collapse">
+                        <thead>
+                            <tr class="bg-slate-100 text-slate-600 uppercase text-xs border-b">
+                                <th class="p-3">No</th>
+                                <th class="p-3">Nama Siswa</th>
+                                <th class="p-3">NISN</th>
+                                <th class="p-3 text-center">Total Poin</th>
+                                <th class="p-3 text-center">Status / Tahapan</th>
+                                <th class="p-3 text-center no-print">Surat Panggilan</th>
+                            </tr>
+                        </thead>
+                        <tbody id="table-poin-body" class="text-sm divide-y"></tbody>
+                    </table>
+                </div>
+            </section>
+
+            <!-- 7. BIMBINGAN PERORANGAN & KELOMPOK (EDIT, TAMBAH, HAPUS) -->
+            <section id="tab-bimbingan" class="tab-content hidden space-y-6">
+                <div class="flex justify-between items-center border-b pb-2 no-print flex-wrap gap-2">
+                    <h2 class="text-2xl font-bold text-slate-800">Layanan Bimbingan Konseling (BK)</h2>
+                    <div class="flex gap-2">
+                        <button onclick="switchBimbinganSubtab('individu')" id="sub-btn-individu" class="px-4 py-1.5 rounded-lg bg-indigo-900 text-white text-xs font-bold">👤 Bimbingan Perorangan</button>
+                        <button onclick="switchBimbinganSubtab('kelompok')" id="sub-btn-kelompok" class="px-4 py-1.5 rounded-lg bg-slate-200 text-slate-700 text-xs font-bold">👥 Bimbingan Kelompok</button>
+                    </div>
+                </div>
+
+                <!-- Sub-tab: Bimbingan Perorangan -->
+                <div id="subtab-individu" class="space-y-4">
+                    <form onsubmit="saveBimbinganIndividu(event)" class="bg-white p-6 rounded-xl shadow-sm border border-slate-200 space-y-4 no-print">
+                        <input type="hidden" id="bi-edit-id">
+                        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                            <div>
+                                <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Tanggal</label>
+                                <input type="date" id="bi-tanggal" class="w-full border p-2 rounded-lg text-sm" required>
+                            </div>
+                            <div>
+                                <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Nama Siswa</label>
+                                <select id="bi-siswa" class="w-full border p-2 rounded-lg text-sm bg-white" required></select>
+                            </div>
+                            <div>
+                                <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Bidang / Layanan</label>
+                                <select id="bi-jenis" class="w-full border p-2 rounded-lg text-sm bg-white">
+                                    <option value="Konseling Individual (Pribadi)">Konseling Individual (Pribadi)</option>
+                                    <option value="Konseling Belajar">Konseling Belajar</option>
+                                    <option value="Konseling Sosial">Konseling Sosial</option>
+                                    <option value="Konseling Karir">Konseling Karir</option>
+                                    <option value="Home Visit">Kunjungan Rumah (Home Visit)</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            <div>
+                                <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Permasalahan / Topik</label>
+                                <textarea id="bi-masalah" rows="2" class="w-full border p-2 rounded-lg text-sm" required></textarea>
+                            </div>
+                            <div>
+                                <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Perlakuan / Tindak Lanjut Guru BK</label>
+                                <textarea id="bi-perlakuan" rows="2" class="w-full border p-2 rounded-lg text-sm" required></textarea>
+                            </div>
+                        </div>
+                        <div class="flex gap-2">
+                            <button type="submit" id="btn-bi-submit" class="bg-indigo-600 hover:bg-indigo-700 text-white px-5 py-2 rounded-lg font-bold text-sm">+ Simpan Bimbingan Perorangan</button>
+                            <button type="button" id="btn-bi-cancel" onclick="cancelEditBI()" class="hidden bg-slate-300 px-4 py-2 rounded-lg font-bold text-sm">Batal</button>
+                        </div>
+                    </form>
+
+                    <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-x-auto">
+                        <table class="w-full text-left border-collapse">
+                            <thead>
+                                <tr class="bg-slate-100 text-slate-600 uppercase text-xs">
+                                    <th class="p-3 border-b">Tanggal</th>
+                                    <th class="p-3 border-b">Siswa / Kelas</th>
+                                    <th class="p-3 border-b">Layanan</th>
+                                    <th class="p-3 border-b">Permasalahan</th>
+                                    <th class="p-3 border-b">Perlakuan / Tindak Lanjut</th>
+                                    <th class="p-3 border-b text-center no-print w-28">Aksi</th>
+                                </tr>
+                            </thead>
+                            <tbody id="table-bi-body" class="text-sm divide-y"></tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- Sub-tab: Bimbingan Kelompok -->
+                <div id="subtab-kelompok" class="hidden space-y-4">
+                    <form onsubmit="saveBimbinganKelompok(event)" class="bg-white p-6 rounded-xl shadow-sm border border-slate-200 space-y-4 no-print">
+                        <input type="hidden" id="bk-edit-id">
+                        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                            <div>
+                                <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Tanggal</label>
+                                <input type="date" id="bk-tanggal" class="w-full border p-2 rounded-lg text-sm" required>
+                            </div>
+                            <div>
+                                <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Kelas / Kelompok</label>
+                                <input type="text" id="bk-kelompok" placeholder="Misal: VII-1 atau Kelompok A" class="w-full border p-2 rounded-lg text-sm" required>
+                            </div>
+                            <div>
+                                <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Topik / Materi</label>
+                                <input type="text" id="bk-topik" placeholder="Misal: Stop Bullying" class="w-full border p-2 rounded-lg text-sm" required>
+                            </div>
+                        </div>
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            <div>
+                                <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Daftar Anggota / Peserta</label>
+                                <textarea id="bk-peserta" rows="2" placeholder="Nama siswa peserta kelompok..." class="w-full border p-2 rounded-lg text-sm" required></textarea>
+                            </div>
+                            <div>
+                                <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Perlakuan / Hasil / Evaluasi Guru BK</label>
+                                <textarea id="bk-hasil" rows="2" placeholder="Ringkasan jalannya bimbingan..." class="w-full border p-2 rounded-lg text-sm" required></textarea>
+                            </div>
+                        </div>
+                        <div class="flex gap-2">
+                            <button type="submit" id="btn-bk-submit" class="bg-emerald-600 hover:bg-emerald-700 text-white px-5 py-2 rounded-lg font-bold text-sm">+ Simpan Bimbingan Kelompok</button>
+                            <button type="button" id="btn-bk-cancel" onclick="cancelEditBK()" class="hidden bg-slate-300 px-4 py-2 rounded-lg font-bold text-sm">Batal</button>
+                        </div>
+                    </form>
+
+                    <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-x-auto">
+                        <table class="w-full text-left border-collapse">
+                            <thead>
+                                <tr class="bg-slate-100 text-slate-600 uppercase text-xs">
+                                    <th class="p-3 border-b">Tanggal</th>
+                                    <th class="p-3 border-b">Kelas / Kelompok</th>
+                                    <th class="p-3 border-b">Topik</th>
+                                    <th class="p-3 border-b">Peserta</th>
+                                    <th class="p-3 border-b">Perlakuan / Hasil</th>
+                                    <th class="p-3 border-b text-center no-print w-28">Aksi</th>
+                                </tr>
+                            </thead>
+                            <tbody id="table-bk-body" class="text-sm divide-y"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+
+            <!-- 8. MINAT & BAKAT SISWA (TEMPLATE DOWNLOAD + UPLOAD SINKRON OTOMATIS) -->
+            <section id="tab-minatbakat" class="tab-content hidden space-y-6">
+                <div class="flex justify-between items-center border-b pb-2 no-print flex-wrap gap-2">
+                    <div>
+                        <h2 class="text-2xl font-bold text-slate-800">Pemetaan Minat &amp; Bakat Siswa</h2>
+                        <p class="text-xs text-slate-500">Download format untuk diisi siswa, lalu upload kembali untuk sinkronisasi otomatis.</p>
+                    </div>
+                    <div class="flex gap-2 flex-wrap">
+                        <button onclick="downloadTemplateMinatBakat()" class="bg-indigo-600 hover:bg-indigo-700 text-white px-3 py-2 rounded-lg font-bold text-xs">⬇️ Download Format (.xlsx)</button>
+                        <label class="bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-2 rounded-lg font-bold text-xs flex items-center gap-1 cursor-pointer">
+                            ⬆️ Upload &amp; Sinkron Otomatis (.xlsx/.csv)
+                            <input type="file" onchange="uploadMinatBakatExcel(event)" accept=".xlsx, .xls, .csv" class="hidden">
+                        </label>
+                        <button onclick="exportMinatBakatExcel()" class="bg-slate-700 hover:bg-slate-800 text-white px-3 py-2 rounded-lg font-bold text-xs">📊 Export Rekap</button>
+                    </div>
+                </div>
+
+                <form onsubmit="saveMinatBakat(event)" class="bg-white p-6 rounded-xl shadow-sm border border-slate-200 grid grid-cols-1 md:grid-cols-3 gap-4 no-print">
+                    <input type="hidden" id="mb-edit-id">
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Nama Siswa</label>
+                        <input type="text" id="mb-nama" placeholder="Nama lengkap siswa" class="w-full border p-2 rounded-lg text-sm" required>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Kelas</label>
+                        <input type="text" id="mb-kelas" placeholder="Misal: VII-1" class="w-full border p-2 rounded-lg text-sm" required>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 uppercase mb-1">NISN (Opsional)</label>
+                        <input type="text" id="mb-nisn" placeholder="10 digit NISN" class="w-full border p-2 rounded-lg text-sm">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Minat / Hobi Utama</label>
+                        <input type="text" id="mb-minat" placeholder="Contoh: Desain, Futsal, Sains" class="w-full border p-2 rounded-lg text-sm" required>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Bakat / Keunggulan</label>
+                        <input type="text" id="mb-bakat" placeholder="Contoh: Public Speaking, Menggambar" class="w-full border p-2 rounded-lg text-sm" required>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Ekstrakurikuler Pilihan</label>
+                        <input type="text" id="mb-ekskul" placeholder="Contoh: Pramuka, PMR, OSIS" class="w-full border p-2 rounded-lg text-sm">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Cita-Cita / Rencana Karir</label>
+                        <input type="text" id="mb-citacita" placeholder="Contoh: Dokter, Guru, Programmer" class="w-full border p-2 rounded-lg text-sm">
+                    </div>
+                    <div class="md:col-span-2">
+                        <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Catatan Guru BK</label>
+                        <input type="text" id="mb-catatan" placeholder="Rekomendasi pembinaan..." class="w-full border p-2 rounded-lg text-sm">
+                    </div>
+                    <div class="md:col-span-3 flex gap-2">
+                        <button type="submit" id="btn-mb-submit" class="bg-indigo-600 hover:bg-indigo-700 text-white px-5 py-2 rounded-lg font-bold text-sm">+ Simpan Manual</button>
+                        <button type="button" id="btn-mb-cancel" onclick="cancelEditMB()" class="hidden bg-slate-300 px-4 py-2 rounded-lg font-bold text-sm">Batal</button>
+                    </div>
+                </form>
+
+                <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-x-auto">
+                    <table class="w-full text-left border-collapse">
+                        <thead>
+                            <tr class="bg-slate-100 text-slate-600 uppercase text-xs">
+                                <th class="p-3 border-b">No</th>
+                                <th class="p-3 border-b">Kelas</th>
+                                <th class="p-3 border-b">Nama Siswa</th>
+                                <th class="p-3 border-b">Minat</th>
+                                <th class="p-3 border-b">Bakat</th>
+                                <th class="p-3 border-b">Ekskul Pilihan</th>
+                                <th class="p-3 border-b">Cita-Cita</th>
+                                <th class="p-3 border-b text-center no-print w-28">Aksi</th>
+                            </tr>
+                        </thead>
+                        <tbody id="table-mb-body" class="text-sm divide-y"></tbody>
+                    </table>
+                </div>
+            </section>
+
+            <!-- 9. EXPORT & FIREBASE -->
+            <section id="tab-pengaturan" class="tab-content hidden space-y-6 no-print">
+                <h2 class="text-2xl font-bold text-slate-800 border-b pb-2">Export Data &amp; Pengaturan Keamanan</h2>
+                <div class="bg-white p-6 rounded-xl shadow-sm border border-slate-200 space-y-4">
+                    <h3 class="font-bold text-slate-800">1. Export Laporan Excel (.xlsx)</h3>
+                    <div class="flex flex-wrap gap-3">
+                        <button onclick="exportSiswaExcel()" class="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-lg text-sm font-bold">📊 Data Siswa</button>
+                        <button onclick="exportPelanggaranExcel()" class="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-lg text-sm font-bold">📊 Rekap Pelanggaran</button>
+                        <button onclick="exportMinatBakatExcel()" class="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-lg text-sm font-bold">📊 Minat &amp; Bakat</button>
+                    </div>
+                </div>
+
+                <div class="bg-white p-6 rounded-xl shadow-sm border border-slate-200 space-y-3">
+                    <h3 class="font-bold text-slate-800">2. Ganti PIN Keamanan Sekolah</h3>
+                    <form onsubmit="changeSchoolPin(event)" class="flex flex-wrap gap-3 items-end max-w-md">
+                        <input type="password" id="new-school-pin" minlength="6" placeholder="PIN baru (min. 6 karakter)" class="flex-1 border p-2 rounded-lg text-sm" required>
+                        <button type="submit" class="bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 rounded-lg text-sm font-bold">Simpan PIN</button>
+                    </form>
+                </div>
+
+                <div class="bg-amber-50 p-6 rounded-xl border border-amber-200 text-xs text-amber-900 space-y-2">
+                    <h3 class="font-bold text-sm">3. Panduan Menghubungkan ke Firebase Baru</h3>
+                    <p>Aplikasi ini sengaja menggunakan konfigurasi Firebase baru yang terpisah dari proyek sebelumnya. Buka file <code>firebase-config.js</code> lalu isi <code>apiKey</code>, <code>databaseURL</code>, dan lainnya dari Console Firebase baru Anda.</p>
+                </div>
+            </section>
+
+        </main>
+    </div>
+
+    <script src="firebase-config.js"></script>
+    <script src="script.js"></script>
+    <script>
+        if ('serviceWorker' in navigator) {
+            window.addEventListener('load', () => {
+                navigator.serviceWorker.register('./sw.js').catch(() => {});
+            });
+        }
+    </script>
+</body>
+</html>
